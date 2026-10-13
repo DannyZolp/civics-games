@@ -3,9 +3,10 @@ import { pgTable, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 export const school = pgTable("school", {
   id: uuid().primaryKey().defaultRandom(),
   name: varchar().notNull(),
-  internalNotes: varchar("internal_notes"),
-  createdAt: timestamp("created_at").defaultNow(),
-  updatedAt: timestamp("updated_at")
+  internalNotes: varchar(),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp({ withTimezone: true })
+    .notNull()
     .defaultNow()
     .$onUpdate(() => new Date()),
 });

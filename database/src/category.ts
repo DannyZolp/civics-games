@@ -4,9 +4,10 @@ export const category = pgTable("category", {
   id: uuid().primaryKey().defaultRandom(),
   name: varchar().notNull(),
   description: varchar(),
-  internalNotes: varchar("internal_notes"),
-  createdAt: timestamp("created_at").defaultNow(),
-  updatedAt: timestamp("updated_at")
+  internalNotes: varchar(),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp({ withTimezone: true })
+    .notNull()
     .defaultNow()
     .$onUpdate(() => new Date()),
 });

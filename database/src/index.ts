@@ -1,4 +1,4 @@
-// Drizzle schema entry point. Table definitions mirror ../schema.dbml.
+// Drizzle schema entry point.
 export { answerPart } from "./answer-part.js";
 export { author } from "./author.js";
 export { category } from "./category.js";
