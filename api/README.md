@@ -20,6 +20,7 @@ missing. To use an `api/.env` file locally, run from the repository root:
 ```sh
 cp api/.env.example api/.env
 # Fill in your provider's values before starting.
+docker compose up -d postgres
 pnpm --filter api start:dev --env-file .env
 ```
 
@@ -58,3 +59,33 @@ Use the `(iss, sub)` pair as the external identity. These are verified token
 claims; mapping identities to database users and enforcing application
 permissions remain separate application concerns. Login redirects, callbacks,
 token exchange, and refresh stay with the client and identity provider.
+
+# Database
+
+Set `DATABASE_URL` in the API environment. The example URL connects to the
+PostgreSQL service in the repository's `compose.yaml`. The API checks the
+connection before listening and closes the connection pool during shutdown.
+
+`DatabaseModule` provides a shared `DatabaseService` throughout the application.
+Inject it into a service and use its typed `db` client with schemas from the
+`database` workspace package:
+
+```ts
+import { Injectable } from "@nestjs/common";
+import { player } from "database";
+import { DatabaseService } from "./database/database.service.js";
+
+@Injectable()
+export class PlayersService {
+  constructor(private readonly database: DatabaseService) {}
+
+  findAll() {
+    return this.database.db.select().from(player);
+  }
+}
+```
+
+The API's build, start, development, and typecheck scripts compile the database
+workspace first so its JavaScript and type declarations are available. Restart
+development mode after changing a schema to rebuild the database package.
+This integration does not create tables or run migrations automatically.
