@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { gt } from "drizzle-orm";
 import {
   check,
   foreignKey,
@@ -39,6 +39,6 @@ export const matchPlayer = pgTable(
     }),
     index().on(table.matchId),
     index().on(table.playerId),
-    check("match_player_number_positive_check", sql`${table.playerNumber} > 0`),
+    check("match_player_number_positive_check", gt(table.playerNumber, 0)),
   ],
 );

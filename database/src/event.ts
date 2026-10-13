@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { gte } from "drizzle-orm";
 import {
   check,
   index,
@@ -30,7 +30,7 @@ export const event = pgTable(
     index().on(table.competitionId),
     check(
       "event_time_order_check",
-      sql`${table.endTime} >= ${table.startTime}`,
+      gte(table.endTime, table.startTime),
     ),
   ],
 );

@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { gt } from "drizzle-orm";
 import {
   check,
   integer,
@@ -29,6 +29,6 @@ export const round = pgTable(
   (table) => [
     unique().on(table.eventId, table.number),
     unique().on(table.id, table.eventId),
-    check("round_number_positive_check", sql`${table.number} > 0`),
+    check("round_number_positive_check", gt(table.number, 0)),
   ],
 );

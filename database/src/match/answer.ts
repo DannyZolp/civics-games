@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { gte } from "drizzle-orm";
 import {
   boolean,
   check,
@@ -47,18 +47,18 @@ export const matchAnswer = pgTable(
     }),
     index().on(table.matchPlayerId),
     index().on(table.matchId),
-    check("match_answer_index_nonnegative_check", sql`${table.index} >= 0`),
+    check("match_answer_index_nonnegative_check", gte(table.index, 0)),
     check(
       "match_answer_media_start_nonnegative_check",
-      sql`${table.mediaStartSeconds} >= 0`,
+      gte(table.mediaStartSeconds, 0),
     ),
     check(
       "match_answer_media_end_nonnegative_check",
-      sql`${table.mediaEndSeconds} >= 0`,
+      gte(table.mediaEndSeconds, 0),
     ),
     check(
       "match_answer_media_order_check",
-      sql`${table.mediaEndSeconds} >= ${table.mediaStartSeconds}`,
+      gte(table.mediaEndSeconds, table.mediaStartSeconds),
     ),
   ],
 );

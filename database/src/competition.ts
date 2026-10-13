@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { gte } from "drizzle-orm";
 import {
   check,
   date,
@@ -27,7 +27,7 @@ export const competition = pgTable(
   (table) => [
     check(
       "competition_day_order_check",
-      sql`${table.endDay} >= ${table.startDay}`,
+      gte(table.endDay, table.startDay),
     ),
   ],
 );

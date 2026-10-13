@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { gte } from "drizzle-orm";
 import {
   boolean,
   check,
@@ -37,6 +37,6 @@ export const roundQuestion = pgTable(
     unique().on(table.roundId, table.index),
     unique().on(table.id, table.roundId),
     index().on(table.questionId),
-    check("round_question_index_nonnegative_check", sql`${table.index} >= 0`),
+    check("round_question_index_nonnegative_check", gte(table.index, 0)),
   ],
 );
