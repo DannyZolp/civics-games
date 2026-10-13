@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from "@nestjs/common";
-import { question } from "database";
+import { answerPart, question } from "database";
 import {
   and,
   asc,
@@ -14,6 +14,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { DatabaseService } from "../database/database.service.js";
+import { constraintCode } from "../database/database.utils.js";
 import {
   type QuestionUpdateOperation,
   type QuestionDeleteOperation,
@@ -58,14 +59,7 @@ function predicate(filter: QuestionFilter): SQL | undefined {
     conditions.push(lte(question.updatedAt, filter.updatedAtTo));
   return and(...conditions);
 }
-function sorted(rows: Iterable<Question>): Question[] {
-  return [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-}
-function constraintCode(error: unknown): string | undefined {
-  if (!error || typeof error !== "object") return undefined;
-  if ("code" in error && typeof error.code === "string") return error.code;
-  return "cause" in error ? constraintCode(error.cause) : undefined;
-}
+
 @Injectable()
 export class QuestionsService {
   constructor(private readonly database: DatabaseService) {}
@@ -80,8 +74,29 @@ export class QuestionsService {
     const hasMore = rows.length > limit;
     if (hasMore) rows.pop();
     const last = rows.at(-1);
+    const partsByQuestion = new Map<
+      string,
+      (typeof answerPart.$inferSelect)[]
+    >();
+    if (rows.length > 0) {
+      const parts = await this.database.db
+        .select()
+        .from(answerPart)
+        .where(
+          sql`${answerPart.questionId} in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(rows.map((row) => row.id))}::jsonb))`,
+        )
+        .orderBy(asc(answerPart.id));
+      for (const part of parts) {
+        const group = partsByQuestion.get(part.questionId) ?? [];
+        group.push(part);
+        partsByQuestion.set(part.questionId, group);
+      }
+    }
     return {
-      rows,
+      rows: rows.map((row) => ({
+        ...row,
+        answer_parts: partsByQuestion.get(row.id) ?? [],
+      })),
       cursor: hasMore ? last?.id : undefined,
     };
   }
@@ -103,7 +118,7 @@ export class QuestionsService {
               .returning()),
           );
         }
-        return sorted(rows);
+        return rows;
       }),
     );
   }
@@ -121,7 +136,7 @@ export class QuestionsService {
             .returning();
           for (const row of rows) affected.set(row.id, row);
         }
-        return sorted(affected.values());
+        return [...affected.values()];
       }),
     );
   }
@@ -138,7 +153,7 @@ export class QuestionsService {
             .returning();
           for (const row of rows) affected.set(row.id, row);
         }
-        return sorted(affected.values());
+        return [...affected.values()];
       }),
     );
   }

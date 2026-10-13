@@ -20,13 +20,14 @@ import {
  * Questions API documentation in OpenAPI 3.0 JSDoc format.
  * These comments are source documentation until an OpenAPI comment reader is configured.
  *
- * All routes manage question rows only, without nested relations or role/ownership
- * restrictions beyond bearer authentication. Successful bodies are always arrays;
+ * GET includes each question's answer_parts; mutations manage question rows only.
+ * All routes use bearer authentication without additional role/ownership restrictions.
+ * Successful bodies are always arrays;
  * errors use Nest's standard error object. Mutations have no question-count limit.
  * Insert batches of 500 and sequential update/delete operations share one transaction:
  * any failure rolls back the entire request. Large ID filters use one JSON parameter;
  * update/delete use set-based SQL without a row limit. Filters see preceding changes.
- * Mutation responses are sorted by ID; updates return each affected row once in its
+ * Mutation response order is unspecified; updates return each affected row once in its
  * final state, and deletes return each deleted row once. Empty request arrays are no-ops.
  *
  * API_JSON_BODY_LIMIT controls the JSON transport-byte limit (default 10mb); oversized
@@ -70,7 +71,6 @@ import {
  *       description: IDs and timestamps are generated server-side. Public defaults to false.
  *     Question:
  *       type: object
- *       additionalProperties: false
  *       required: [id, text, answerEvaluationExpression, public, categoryId, authorId, internalNotes, createdAt, updatedAt]
  *       properties:
  *         id:
@@ -102,6 +102,33 @@ import {
  *           type: string
  *           format: date-time
  *           readOnly: true
+ *     QuestionWithAnswerParts:
+ *       allOf:
+ *         - $ref: '#/components/schemas/Question'
+ *         - type: object
+ *           required: [answer_parts]
+ *           properties:
+ *             answer_parts:
+ *               type: array
+ *               description: Answer parts ordered by ascending UUID; empty when none exist.
+ *               items:
+ *                 type: object
+ *                 required: [id, text, questionId, createdAt, updatedAt]
+ *                 properties:
+ *                   id:
+ *                     type: string
+ *                     format: uuid
+ *                   text:
+ *                     type: string
+ *                   questionId:
+ *                     type: string
+ *                     format: uuid
+ *                   createdAt:
+ *                     type: string
+ *                     format: date-time
+ *                   updatedAt:
+ *                     type: string
+ *                     format: date-time
  *     QuestionFilter:
  *       type: object
  *       additionalProperties: false
@@ -288,7 +315,7 @@ export class QuestionsController {
    *           format: uuid
    *     responses:
    *       '200':
-   *         description: Matching questions, including an empty array when nothing matches.
+   *         description: Matching questions with answer_parts, including an empty array when nothing matches.
    *         headers:
    *           X-Next-Cursor:
    *             description: Last returned question UUID, present only when another page exists.
@@ -300,7 +327,7 @@ export class QuestionsController {
    *             schema:
    *               type: array
    *               items:
-   *                 $ref: '#/components/schemas/Question'
+   *                 $ref: '#/components/schemas/QuestionWithAnswerParts'
    *       '400':
    *         $ref: '#/components/responses/QuestionBadRequest'
    *       '401':
