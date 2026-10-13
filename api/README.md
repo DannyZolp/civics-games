@@ -1,0 +1,60 @@
+# API authentication
+
+The client signs in with its identity provider using authorization code + PKCE,
+then sends the resulting JWT **access token** on API requests:
+
+```http
+Authorization: Bearer <access-token>
+```
+
+Configure `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `OIDC_JWKS_URI` using
+[.env.example](.env.example). Copy the exact issuer and `jwks_uri` from your
+provider's OpenID Connect discovery document. Set the audience to the resource
+identifier for this API, distinct from the browser client's ID-token audience.
+The provider must issue JWT access tokens for that audience; opaque tokens need
+introspection and are not supported here. No client secret is needed.
+
+The server reads its environment at startup and fails if a required setting is
+missing. To use an `api/.env` file locally, run from the repository root:
+
+```sh
+cp api/.env.example api/.env
+# Fill in your provider's values before starting.
+pnpm --filter api start:dev --env-file .env
+```
+
+Nest's `@nestjs/authentication` global guard protects every controller route by
+default. Its JWKS verifier caches public keys and refreshes them for key rotation,
+accepts RS256/ES256 signatures, checks issuer and audience, requires expiration
+and a nonempty subject, and validates expiration, not-before, and issued-at claims
+with 30 seconds of clock tolerance. Missing or invalid credentials return 401 with
+a `WWW-Authenticate` bearer challenge. JWKS URLs must use HTTPS, except localhost
+HTTP for development. Set `OIDC_TOKEN_TYPE` (for example, `at+jwt`) to also require
+your provider's access-token `typ` header.
+
+Controllers can read the verified claims through the built-in decorators:
+
+```ts
+import { CurrentUser, Public } from "@nestjs/authentication";
+import { Controller, Get } from "@nestjs/common";
+import type { OidcUser } from "./auth/oidc-user.js";
+
+@Controller()
+export class ExampleController {
+  @Get("me")
+  me(@CurrentUser() user: OidcUser) {
+    return { issuer: user.iss, subject: user.sub };
+  }
+
+  @Public()
+  @Get("health")
+  health() {
+    return { status: "ok" };
+  }
+}
+```
+
+Use the `(iss, sub)` pair as the external identity. These are verified token
+claims; mapping identities to database users and enforcing application
+permissions remain separate application concerns. Login redirects, callbacks,
+token exchange, and refresh stay with the client and identity provider.
