@@ -1,0 +1,184 @@
+Project civics_games {
+  database_type: "PostgreSQL"
+  Note: "the database responsible for holding questions, responses, and team information relating to Wisconsin Civics Games"
+}
+
+// Question Bank
+
+Table question {
+    id varchar [pk, default: `uuidv4()`]
+    text varchar [not null] // the actual question being asked to the user
+    public bool [not null, default: false] // whether or not the question should be publicly accessible
+    category_id varchar [ref: ?> category.id]
+    author_id varchar [ref: ?> author.id]
+    answer_evaluation_expression varchar [not null] // this is an excel-like expression string (utilizing nested functions defined in the frontend) that explains to the user how the question must be answered
+
+    internal_notes varchar
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table category {
+    id varchar [pk, default: `uuidv4()`]
+    name varchar [not null]
+    description varchar
+
+    internal_notes varchar
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table author {
+    id varchar [pk, default: `uuidv4()`]
+    name varchar [not null]
+
+    internal_notes varchar
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table answer_part {
+    id varchar [pk, default: `uuidv4()`]
+    text varchar [not null]
+    question_id varchar [not null, ref: > question.id]
+
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+// Previous Games
+
+Table competition {
+    id varchar [pk, default: `uuidv4()`]
+    name varchar [not null]
+    start_day date
+    end_day date
+
+    internal_notes varchar 
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table event {
+    id varchar [pk, default: `uuidv4()`]
+    name varchar [not null]
+    competition_id varchar [not null, ref: > competition.id]
+    start_time timestamp
+    end_time timestamp
+
+    internal_notes varchar 
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table round {
+    id varchar [pk, default: `uuidv4()`]
+    number int [not null]
+    event_id varchar [not null, ref: > event.id]
+    media_url varchar
+
+    internal_notes varchar 
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table round_question {
+    id varchar [pk, default: `uuidv4()`]
+    index int [not null]
+    is_extra bool
+    question_id varchar [not null, ref: > question.id]
+    round_id varchar [not null, ref: > round.id]
+
+    internal_notes varchar 
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table match {
+    id varchar [pk, default: `uuidv4()`]
+    number int [not null]
+    round_id varchar [not null, ref: > round.id]
+    transcript_url varchar
+    media_start_seconds int
+    media_end_seconds int
+
+    internal_notes varchar 
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table match_team {
+    id varchar [pk, default: `uuidv4()`]
+    team_letter char [not null]
+    match_id varchar [not null, ref: > match.id]
+    school_participation_id varchar [ref: ?> school_participation.id]
+
+    internal_notes varchar 
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table match_player {
+    id varchar [pk, default: `uuidv4()`]
+    player_number int [not null]
+    team_id varchar [not null, ref: > match_team.id]
+    player_id varchar [ref: ?> player.id] // most of the time we will be able to link each player to their respective match_player, but this is not guaranteed. 
+
+    internal_notes varchar 
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table match_question {
+    id varchar [pk, default: `uuidv4()`]
+    index int [not null]
+    thrown_out bool [not null, default: false]
+    exact_question_text varchar [not null]
+    match_id varchar [not null, ref: > match.id]
+    round_question_id varchar [ref: ?> round_question.id] // this relation must be nullable in the case that a question asked was not supposed to be asked by the judges.
+    media_start_seconds int
+    media_end_seconds int
+
+    internal_notes varchar 
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table match_answer {
+    id varchar [pk, default: `uuidv4()`]
+    index int [not null]
+    exact_answer_text varchar [not null]
+    accepted_as_correct bool [not null]
+    asked_for_specificity bool [not null]
+    match_player_id varchar [not null, ref: > match_player.id]
+    match_question_id varchar [not null, ref: > match_question.id]
+    media_start_seconds int
+    media_end_seconds int
+
+    internal_notes varchar
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+// Player Identification
+Table school {
+    id varchar [pk, default: `uuidv4()`]
+    name varchar [not null]
+
+    internal_notes varchar
+    created_at timestamp [default: `now()`]
+    updated_at timestamp [default: `now()`]
+}
+
+Table school_participation {
+    id varchar [pk, default: `uuidv4()`]
+    school_id varchar [not null, ref: > school.id]
+    event_id varchar [not null, ref: > event.id]
+}
+
+Table player { // players are not necessarily linked to a specific school (e.g., if a player moves schools, they should still be able to count their stats from both schools under one name.)
+    id varchar [pk, default: `uuidv4()`]
+    firstName varchar
+    lastName varchar
+    email varchar
+}
