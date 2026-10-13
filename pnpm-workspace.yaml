@@ -2,3 +2,6 @@ packages:
   - api
   - admin-ui
   - public-ui
+  - database
+allowBuilds:
+  esbuild: true
