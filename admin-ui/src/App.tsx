@@ -1,9 +1,7 @@
-function App() {
-  return (
-    <div>
-      <h1>Hello, World!</h1>
-    </div>
-  );
-}
+import "@mantine/core/styles.css";
 
-export default App;
+import { MantineProvider } from "@mantine/core";
+
+export default function App() {
+  return <MantineProvider>{/* Your app here */}</MantineProvider>;
+}
