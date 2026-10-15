@@ -1,5 +1,4 @@
 // Drizzle schema entry point.
-export { answerPart } from "./answer-part.js";
 export { author } from "./author.js";
 export { category } from "./category.js";
 export { competition } from "./competition.js";

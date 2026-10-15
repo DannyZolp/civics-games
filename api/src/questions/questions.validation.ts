@@ -1,3 +1,4 @@
+import { BadRequestException } from "@nestjs/common";
 import { z } from "zod";
 import { parseJson, parseSchema } from "./questions.parsing.js";
 
@@ -13,7 +14,39 @@ const timestamp = z.iso
 const normalizeIds = <T extends string | null>(values: T[]): T[] =>
   [...new Set(values)].sort((a, b) => String(a).localeCompare(String(b)));
 
+const answerPartsSchema = z
+  .array(z.strictObject({ id: uuid, text: z.string() }))
+  .refine(
+    (parts) => new Set(parts.map((part) => part.id)).size === parts.length,
+    "Answer part IDs must be unique within a question",
+  );
+
+export function validateAnswerParts(
+  parts: { id: string }[],
+  expression: string,
+): void {
+  const ids = new Set(parts.map((part) => part.id.toLowerCase()));
+  const references = new Set(
+    (
+      expression.match(
+        /(?<![a-z0-9_-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![a-z0-9_-])/gi,
+      ) ?? []
+    ).map((id) => id.toLowerCase()),
+  );
+  if ([...references].some((id) => !ids.has(id))) {
+    throw new BadRequestException(
+      "answerEvaluationExpression references an answer part not included in answer_parts",
+    );
+  }
+  if ([...ids].some((id) => !references.has(id))) {
+    throw new BadRequestException(
+      "answerEvaluationExpression must reference every answer part in answer_parts",
+    );
+  }
+}
+
 const createSchema = z.strictObject({
+  answer_parts: answerPartsSchema.default([]),
   text: z.string(),
   answerEvaluationExpression: z.string(),
   public: z.boolean().exactOptional(),
@@ -23,6 +56,7 @@ const createSchema = z.strictObject({
 });
 const changesSchema = createSchema
   .extend({
+    answer_parts: answerPartsSchema.exactOptional(),
     text: createSchema.shape.text.exactOptional(),
     answerEvaluationExpression:
       createSchema.shape.answerEvaluationExpression.exactOptional(),
@@ -111,10 +145,29 @@ const querySchema = z.strictObject({
 });
 
 export function parseCreate(value: unknown): NewQuestion[] {
-  return parseSchema(z.array(createSchema), value);
+  const questions = parseSchema(z.array(createSchema), value);
+  for (const question of questions) {
+    validateAnswerParts(
+      question.answer_parts,
+      question.answerEvaluationExpression,
+    );
+  }
+  return questions;
 }
 export function parseUpdate(value: unknown): QuestionUpdateOperation[] {
-  return parseSchema(z.array(updateSchema), value);
+  const operations = parseSchema(z.array(updateSchema), value);
+  for (const { changes } of operations) {
+    if (
+      changes.answer_parts !== undefined &&
+      changes.answerEvaluationExpression !== undefined
+    ) {
+      validateAnswerParts(
+        changes.answer_parts,
+        changes.answerEvaluationExpression,
+      );
+    }
+  }
+  return operations;
 }
 export function parseDelete(value: unknown): QuestionDeleteOperation[] {
   return parseSchema(z.array(deleteSchema), value);

@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from "@nestjs/common";
-import { answerPart, question } from "database";
+import { question } from "database";
 import {
   and,
   asc,
@@ -16,6 +16,7 @@ import {
 import { DatabaseService } from "../database/database.service.js";
 import { constraintCode } from "../database/database.utils.js";
 import {
+  validateAnswerParts,
   type QuestionUpdateOperation,
   type QuestionDeleteOperation,
   type NewQuestion,
@@ -23,6 +24,31 @@ import {
 } from "./questions.validation.js";
 
 type Question = typeof question.$inferSelect;
+type AnswerPart = {
+  id: string;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+function response(row: Question) {
+  const { answerParts, ...fields } = row;
+  return { ...fields, answer_parts: answerParts as AnswerPart[] };
+}
+
+function answerParts(
+  parts: { id: string; text: string }[],
+  now: Date,
+  previous: AnswerPart[] = [],
+): AnswerPart[] {
+  const existing = new Map(previous.map((part) => [part.id, part]));
+  return parts.map((part) => ({
+    ...part,
+    createdAt: existing.get(part.id)?.createdAt ?? now.toISOString(),
+    updatedAt: now.toISOString(),
+  }));
+}
+
 const INSERT_BATCH_SIZE = 500;
 
 function predicate(filter: QuestionFilter): SQL | undefined {
@@ -74,34 +100,13 @@ export class QuestionsService {
     const hasMore = rows.length > limit;
     if (hasMore) rows.pop();
     const last = rows.at(-1);
-    const partsByQuestion = new Map<
-      string,
-      (typeof answerPart.$inferSelect)[]
-    >();
-    if (rows.length > 0) {
-      const parts = await this.database.db
-        .select()
-        .from(answerPart)
-        .where(
-          sql`${answerPart.questionId} in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(rows.map((row) => row.id))}::jsonb))`,
-        )
-        .orderBy(asc(answerPart.id));
-      for (const part of parts) {
-        const group = partsByQuestion.get(part.questionId) ?? [];
-        group.push(part);
-        partsByQuestion.set(part.questionId, group);
-      }
-    }
     return {
-      rows: rows.map((row) => ({
-        ...row,
-        answer_parts: partsByQuestion.get(row.id) ?? [],
-      })),
+      rows: rows.map(response),
       cursor: hasMore ? last?.id : undefined,
     };
   }
 
-  async create(questions: NewQuestion[]): Promise<Question[]> {
+  async create(questions: NewQuestion[]) {
     if (questions.length === 0) return [];
     return this.mutate(async () =>
       this.database.db.transaction(async (tx) => {
@@ -114,34 +119,76 @@ export class QuestionsService {
           rows.push(
             ...(await tx
               .insert(question)
-              .values(questions.slice(offset, offset + INSERT_BATCH_SIZE))
+              .values(
+                questions
+                  .slice(offset, offset + INSERT_BATCH_SIZE)
+                  .map(({ answer_parts, ...fields }) => ({
+                    ...fields,
+                    answerParts: answerParts(answer_parts, new Date()),
+                  })),
+              )
               .returning()),
           );
         }
-        return rows;
+        return rows.map(response);
       }),
     );
   }
 
-  async update(operations: QuestionUpdateOperation[]): Promise<Question[]> {
+  async update(operations: QuestionUpdateOperation[]) {
     if (operations.length === 0) return [];
     return this.mutate(async () =>
       this.database.db.transaction(async (tx) => {
         const affected = new Map<string, Question>();
         for (const operation of operations) {
-          const rows = await tx
-            .update(question)
-            .set({ ...operation.changes, updatedAt: new Date() })
+          const { answer_parts, ...changes } = operation.changes;
+          // Lock the selected rows so validation uses the values this patch will update.
+          const selected = await tx
+            .select()
+            .from(question)
             .where(predicate(operation.filter))
-            .returning();
-          for (const row of rows) affected.set(row.id, row);
+            .orderBy(asc(question.id))
+            .for("update");
+          if (
+            answer_parts !== undefined ||
+            changes.answerEvaluationExpression !== undefined
+          ) {
+            for (const row of selected) {
+              validateAnswerParts(
+                answer_parts ?? (row.answerParts as AnswerPart[]),
+                changes.answerEvaluationExpression ??
+                  row.answerEvaluationExpression,
+              );
+            }
+          }
+          const now = new Date();
+          for (const row of selected) {
+            const [updated] = await tx
+              .update(question)
+              .set({
+                ...changes,
+                ...(answer_parts === undefined
+                  ? {}
+                  : {
+                      answerParts: answerParts(
+                        answer_parts,
+                        now,
+                        row.answerParts as AnswerPart[],
+                      ),
+                    }),
+                updatedAt: now,
+              })
+              .where(eq(question.id, row.id))
+              .returning();
+            if (updated) affected.set(updated.id, updated);
+          }
         }
-        return [...affected.values()];
+        return [...affected.values()].map(response);
       }),
     );
   }
 
-  async delete(operations: QuestionDeleteOperation[]): Promise<Question[]> {
+  async delete(operations: QuestionDeleteOperation[]) {
     if (operations.length === 0) return [];
     return this.mutate(async () =>
       this.database.db.transaction(async (tx) => {
@@ -153,7 +200,7 @@ export class QuestionsService {
             .returning();
           for (const row of rows) affected.set(row.id, row);
         }
-        return [...affected.values()];
+        return [...affected.values()].map(response);
       }),
     );
   }
