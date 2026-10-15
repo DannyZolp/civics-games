@@ -19,7 +19,7 @@ missing. To use an `api/.env` file locally, run from the repository root:
 
 ```sh
 cp api/.env.example api/.env
-# Fill in your provider's values before starting.
+# Fill in your provider's values and OPENAI_API_KEY before starting.
 docker compose up -d postgres
 pnpm --filter api start:dev --env-file .env
 ```
@@ -89,3 +89,29 @@ The API's build, start, development, and typecheck scripts compile the database
 workspace first so its JavaScript and type declarations are available. Restart
 development mode after changing a schema to rebuild the database package.
 This integration does not create tables or run migrations automatically.
+
+# OpenAI
+
+Set `OPENAI_API_KEY` in the API environment. The server requires a nonempty key
+at startup; the key is only verified by OpenAI when making an API request.
+
+`AiModule` provides one shared instance of the official `openai` SDK. Inject it
+into controllers or services registered in `AiModule`:
+
+```ts
+import { Injectable } from "@nestjs/common";
+import OpenAI from "openai";
+
+@Injectable()
+export class AiService {
+  constructor(private readonly openai: OpenAI) {}
+
+  generate(model: string, input: string) {
+    return this.openai.responses.create({ model, input });
+  }
+}
+```
+
+Other modules can import `AiModule` to inject the same client. Choose models and
+request options in each endpoint or service. SDK usage is covered in the
+[official OpenAI documentation](https://developers.openai.com/api/docs/libraries).
