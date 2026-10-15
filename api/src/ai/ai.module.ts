@@ -1,10 +1,12 @@
 import { Module } from "@nestjs/common";
 import OpenAI from "openai";
 import { AiController } from "./ai.controller.js";
+import { QuestionImportService } from "./question-import.service.js";
 
 @Module({
   controllers: [AiController],
   providers: [
+    QuestionImportService,
     {
       provide: OpenAI,
       useFactory: () => {

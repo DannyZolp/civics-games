@@ -19,7 +19,7 @@ missing. To use an `api/.env` file locally, run from the repository root:
 
 ```sh
 cp api/.env.example api/.env
-# Fill in your provider's values and OPENAI_API_KEY before starting.
+# Fill in your provider's values, OPENAI_API_KEY, and OPENAI_QUESTION_IMPORT_MODEL before starting.
 docker compose up -d postgres
 pnpm --filter api start:dev --env-file .env
 ```
@@ -94,6 +94,9 @@ This integration does not create tables or run migrations automatically.
 
 Set `OPENAI_API_KEY` in the API environment. The server requires a nonempty key
 at startup; the key is only verified by OpenAI when making an API request.
+Also set `OPENAI_QUESTION_IMPORT_MODEL` to a model supporting Structured Outputs
+through the Responses API. This setting is required at startup and has no
+fallback. Model availability is checked by OpenAI when an import is requested.
 
 `AiModule` provides one shared instance of the official `openai` SDK. Inject it
 into controllers or services registered in `AiModule`:
