@@ -1,6 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import { z } from "zod";
-import { parseJson, parseSchema } from "./questions.parsing.js";
+import { parseJson, parseSchema } from "../common/parsing.js";
 
 const uuid = z.guid().transform((value) => value.toLowerCase());
 const timestamp = z.iso
