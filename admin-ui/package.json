@@ -12,8 +12,10 @@
   "dependencies": {
     "@mantine/core": "^9.7.2",
     "@mantine/hooks": "^9.7.2",
+    "@tabler/icons-react": "^3.49.0",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "react-router": "^8.4.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
