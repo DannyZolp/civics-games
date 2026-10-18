@@ -1,9 +1,11 @@
-import { Code, Group, Text } from "@mantine/core";
-import { IconLayoutDashboard } from "@tabler/icons-react";
+import { IconLayoutDashboard, IconQuestionMark } from "@tabler/icons-react";
 import { Link, useLocation } from "wouter";
 import classes from "./NavbarSimple.module.css";
 
-const links = [{ href: "/", label: "Dashboard", icon: IconLayoutDashboard }];
+const links = [
+  { href: "/", label: "Dashboard", icon: IconLayoutDashboard },
+  { href: "/questions", label: "Question Bank", icon: IconQuestionMark },
+];
 
 type NavbarSimpleProps = {
   onNavigate: () => void;
