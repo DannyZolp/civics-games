@@ -105,11 +105,9 @@ const columns = [
   { key: "topic", label: "Topic", width: "16%" },
 ] as const;
 type SortKey = (typeof columns)[number]["key"];
-const topics = [...new Set(sampleQuestions.map((row) => row.topic))].sort();
 
 export function QuestionBank() {
   const [search, setSearch] = useState("");
-  const [topic, setTopic] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
   const [sort, setSort] = useState<{
@@ -122,10 +120,8 @@ export function QuestionBank() {
 
   const query = search.trim().toLocaleLowerCase();
   const rows = sampleQuestions
-    .filter(
-      (row) =>
-        (!topic || row.topic === topic) &&
-        columns.some(({ key }) => row[key].toLocaleLowerCase().includes(query)),
+    .filter((row) =>
+      columns.some(({ key }) => row[key].toLocaleLowerCase().includes(query)),
     )
     .sort(
       (a, b) =>
@@ -150,17 +146,15 @@ export function QuestionBank() {
     }));
   }
 
-  function clearFilters() {
-    setSearch("");
-    setTopic(null);
-    setPage(1);
-  }
-
   return (
     <Stack gap="lg">
       <div>
-        <Group gap="sm">
+        <Group justify="space-between" gap="md">
           <Title order={1}>Question Bank</Title>
+          <Group gap="sm">
+            <Button variant="default">Import</Button>
+            <Button variant="filled">Create</Button>
+          </Group>
         </Group>
         <Text c="dimmed" mt="xs">
           Browse questions and answers by topic. Select a column heading to
@@ -181,25 +175,6 @@ export function QuestionBank() {
               }}
               style={{ flex: "1 1 280px" }}
             />
-            <Select
-              label="Topic"
-              placeholder="All topics"
-              data={topics}
-              value={topic}
-              onChange={(value) => {
-                setTopic(value);
-                setPage(1);
-              }}
-              clearable
-              style={{ flex: "0 1 220px" }}
-            />
-            <Button
-              variant="subtle"
-              onClick={clearFilters}
-              disabled={!search && !topic}
-            >
-              Clear filters
-            </Button>
           </Group>
           <Table.ScrollContainer minWidth={720}>
             <Table
@@ -343,15 +318,8 @@ export function QuestionBank() {
                       <Stack align="center" gap="xs" py="xl">
                         <Text fw={500}>No matching questions</Text>
                         <Text size="sm" c="dimmed">
-                          Try another search or clear your filters.
+                          Try another search.
                         </Text>
-                        <Button
-                          variant="light"
-                          size="xs"
-                          onClick={clearFilters}
-                        >
-                          Clear filters
-                        </Button>
                       </Stack>
                     </Table.Td>
                   </Table.Tr>
