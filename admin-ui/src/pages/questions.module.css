@@ -1,3 +1,19 @@
+.questionActions {
+  opacity: 0;
+}
+
+.questionRow:hover .questionActions,
+.questionActions:focus-visible,
+.questionActions[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .questionActions {
+    opacity: 1;
+  }
+}
+
 .tableFooter {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

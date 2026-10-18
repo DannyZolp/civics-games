@@ -1,8 +1,9 @@
 import { useState } from "react";
 import {
-  Badge,
+  ActionIcon,
   Button,
   Group,
+  Menu,
   Pagination,
   Paper,
   Select,
@@ -11,13 +12,21 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
   UnstyledButton,
 } from "@mantine/core";
 import {
   IconArrowsSort,
   IconChevronDown,
   IconChevronUp,
+  IconCopy,
+  IconEye,
+  IconDots,
+  IconWorld,
+  IconLock,
+  IconPencil,
   IconSearch,
+  IconTrash,
 } from "@tabler/icons-react";
 import classes from "./questions.module.css";
 
@@ -90,10 +99,10 @@ const sampleQuestions: QuestionRow[] = [
 ];
 
 const columns = [
-  { key: "question", label: "Question", width: "40%" },
+  { key: "visibility", label: "", width: "2%" },
+  { key: "question", label: "Question", width: "35%" },
   { key: "answer", label: "Answer", width: "30%" },
   { key: "topic", label: "Topic", width: "16%" },
-  { key: "visibility", label: "Visibility", width: "14%" },
 ] as const;
 type SortKey = (typeof columns)[number]["key"];
 const topics = [...new Set(sampleQuestions.map((row) => row.topic))].sort();
@@ -152,17 +161,10 @@ export function QuestionBank() {
       <div>
         <Group gap="sm">
           <Title order={1}>Question Bank</Title>
-          <Badge variant="light" color="gray">
-            Sample data
-          </Badge>
         </Group>
         <Text c="dimmed" mt="xs">
           Browse questions and answers by topic. Select a column heading to
           sort.
-        </Text>
-        <Text size="sm" c="dimmed">
-          Preview only — these sample questions are not connected to the
-          question bank.
         </Text>
       </div>
       <Paper withBorder radius="md" p="md">
@@ -223,30 +225,55 @@ export function QuestionBank() {
                         w={width}
                         aria-sort={active ? sort.direction : "none"}
                       >
-                        <UnstyledButton
-                          onClick={() => toggleSort(key)}
-                          w="100%"
-                          py="xs"
-                          fw={600}
-                          aria-label={`Sort by ${label.toLowerCase()} ${active && sort.direction === "ascending" ? "descending" : "ascending"}`}
-                        >
-                          <Group gap="xs" wrap="nowrap">
-                            <span>{label}</span>
-                            <SortIcon
-                              size={16}
-                              aria-hidden="true"
-                              style={{ flexShrink: 0 }}
-                            />
-                          </Group>
-                        </UnstyledButton>
+                        {label.length <= 0 ? null : (
+                          <UnstyledButton
+                            onClick={() => toggleSort(key)}
+                            w="100%"
+                            py="xs"
+                            fw={600}
+                            aria-label={`Sort by ${label.toLowerCase()} ${active && sort.direction === "ascending" ? "descending" : "ascending"}`}
+                          >
+                            <Group gap="xs" wrap="nowrap">
+                              <span>{label}</span>
+                              <SortIcon
+                                size={16}
+                                aria-hidden="true"
+                                style={{ flexShrink: 0 }}
+                              />
+                            </Group>
+                          </UnstyledButton>
+                        )}
                       </Table.Th>
                     );
                   })}
+                  <Table.Th scope="col" w="5%" aria-label="Actions" />
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
                 {pageRows.map((row) => (
-                  <Table.Tr key={row.id}>
+                  <Table.Tr key={row.id} className={classes.questionRow}>
+                    <Table.Td>
+                      <Tooltip label={row.visibility}>
+                        <span
+                          role="img"
+                          aria-label={row.visibility}
+                          style={{
+                            display: "inline-flex",
+                            verticalAlign: "middle",
+                            color:
+                              row.visibility === "Public"
+                                ? "var(--mantine-color-teal-6)"
+                                : "var(--mantine-color-dimmed)",
+                          }}
+                        >
+                          {row.visibility === "Public" ? (
+                            <IconWorld size={18} aria-hidden="true" />
+                          ) : (
+                            <IconLock size={18} aria-hidden="true" />
+                          )}
+                        </span>
+                      </Tooltip>
+                    </Table.Td>
                     <Table.Td>
                       <Text size="sm" fw={500}>
                         {row.question}
@@ -259,18 +286,60 @@ export function QuestionBank() {
                       <Text size="sm">{row.topic}</Text>
                     </Table.Td>
                     <Table.Td>
-                      <Badge
-                        variant="light"
-                        color={row.visibility === "Public" ? "teal" : "gray"}
-                      >
-                        {row.visibility}
-                      </Badge>
+                      <Group justify="flex-end" gap="xs" wrap="nowrap">
+                        <Menu position="bottom-end" withinPortal>
+                          <Menu.Target>
+                            <ActionIcon
+                              className={classes.questionActions}
+                              variant="subtle"
+                              size="sm"
+                              color="gray"
+                              aria-label={`Actions for ${row.question}`}
+                              style={{ flexShrink: 0 }}
+                            >
+                              <IconDots size={18} aria-hidden="true" />
+                            </ActionIcon>
+                          </Menu.Target>
+                          <Menu.Dropdown>
+                            <Menu.Item
+                              leftSection={
+                                <IconEye size={16} aria-hidden="true" />
+                              }
+                            >
+                              View
+                            </Menu.Item>
+                            <Menu.Item
+                              leftSection={
+                                <IconCopy size={16} aria-hidden="true" />
+                              }
+                            >
+                              Duplicate
+                            </Menu.Item>
+                            <Menu.Item
+                              leftSection={
+                                <IconPencil size={16} aria-hidden="true" />
+                              }
+                            >
+                              Edit
+                            </Menu.Item>
+                            <Menu.Divider />
+                            <Menu.Item
+                              color="red"
+                              leftSection={
+                                <IconTrash size={16} aria-hidden="true" />
+                              }
+                            >
+                              Delete
+                            </Menu.Item>
+                          </Menu.Dropdown>
+                        </Menu>
+                      </Group>
                     </Table.Td>
                   </Table.Tr>
                 ))}
                 {rows.length === 0 && (
                   <Table.Tr>
-                    <Table.Td colSpan={columns.length}>
+                    <Table.Td colSpan={columns.length + 1}>
                       <Stack align="center" gap="xs" py="xl">
                         <Text fw={500}>No matching questions</Text>
                         <Text size="sm" c="dimmed">
