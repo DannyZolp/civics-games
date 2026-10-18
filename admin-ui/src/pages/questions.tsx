@@ -1,5 +1,322 @@
-import { Title } from "@mantine/core";
+import { useState } from "react";
+import {
+  Badge,
+  Button,
+  Group,
+  Pagination,
+  Paper,
+  Select,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Title,
+  UnstyledButton,
+} from "@mantine/core";
+import {
+  IconArrowsSort,
+  IconChevronDown,
+  IconChevronUp,
+  IconSearch,
+} from "@tabler/icons-react";
+import classes from "./questions.module.css";
+
+type QuestionRow = {
+  id: string;
+  question: string;
+  answer: string;
+  topic: string;
+  visibility: "Public" | "Private";
+};
+
+// Local fixtures for the interface scaffold; replace with API data when connected.
+const sampleQuestions: QuestionRow[] = [
+  {
+    id: "1",
+    question: "What is the supreme law of the United States?",
+    answer: "The U.S. Constitution",
+    topic: "Constitution",
+    visibility: "Public",
+  },
+  {
+    id: "2",
+    question: "What are the first ten amendments to the Constitution called?",
+    answer: "The Bill of Rights",
+    topic: "Constitution",
+    visibility: "Public",
+  },
+  {
+    id: "3",
+    question: "What are the three branches of the federal government?",
+    answer: "Legislative, executive, and judicial",
+    topic: "Government",
+    visibility: "Public",
+  },
+  {
+    id: "4",
+    question: "How many U.S. senators does each state have?",
+    answer: "Two",
+    topic: "Government",
+    visibility: "Private",
+  },
+  {
+    id: "5",
+    question: "What is the capital of Wisconsin?",
+    answer: "Madison",
+    topic: "Wisconsin",
+    visibility: "Public",
+  },
+  {
+    id: "6",
+    question: "What year did Wisconsin become a state?",
+    answer: "1848",
+    topic: "Wisconsin",
+    visibility: "Private",
+  },
+  {
+    id: "7",
+    question: "Which amendment lowered the voting age to 18?",
+    answer: "The Twenty-sixth Amendment",
+    topic: "Elections",
+    visibility: "Public",
+  },
+  {
+    id: "8",
+    question: "How long is a U.S. president’s term?",
+    answer: "Four years",
+    topic: "Elections",
+    visibility: "Private",
+  },
+];
+
+const columns = [
+  { key: "question", label: "Question", width: "40%" },
+  { key: "answer", label: "Answer", width: "30%" },
+  { key: "topic", label: "Topic", width: "16%" },
+  { key: "visibility", label: "Visibility", width: "14%" },
+] as const;
+type SortKey = (typeof columns)[number]["key"];
+const topics = [...new Set(sampleQuestions.map((row) => row.topic))].sort();
 
 export function QuestionBank() {
-  return <Title order={1}>Question Bank</Title>;
+  const [search, setSearch] = useState("");
+  const [topic, setTopic] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(25);
+  const [sort, setSort] = useState<{
+    key: SortKey;
+    direction: "ascending" | "descending";
+  }>({
+    key: "question",
+    direction: "ascending",
+  });
+
+  const query = search.trim().toLocaleLowerCase();
+  const rows = sampleQuestions
+    .filter(
+      (row) =>
+        (!topic || row.topic === topic) &&
+        columns.some(({ key }) => row[key].toLocaleLowerCase().includes(query)),
+    )
+    .sort(
+      (a, b) =>
+        a[sort.key].localeCompare(b[sort.key], "en", {
+          numeric: true,
+          sensitivity: "base",
+        }) * (sort.direction === "ascending" ? 1 : -1),
+    );
+  const totalPages = Math.max(1, Math.ceil(rows.length / limit));
+  const currentPage = Math.min(page, totalPages);
+  const offset = (currentPage - 1) * limit;
+  const pageRows = rows.slice(offset, offset + limit);
+
+  function toggleSort(key: SortKey) {
+    setPage(1);
+    setSort((current) => ({
+      key,
+      direction:
+        current.key === key && current.direction === "ascending"
+          ? "descending"
+          : "ascending",
+    }));
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setTopic(null);
+    setPage(1);
+  }
+
+  return (
+    <Stack gap="lg">
+      <div>
+        <Group gap="sm">
+          <Title order={1}>Question Bank</Title>
+          <Badge variant="light" color="gray">
+            Sample data
+          </Badge>
+        </Group>
+        <Text c="dimmed" mt="xs">
+          Browse questions and answers by topic. Select a column heading to
+          sort.
+        </Text>
+        <Text size="sm" c="dimmed">
+          Preview only — these sample questions are not connected to the
+          question bank.
+        </Text>
+      </div>
+      <Paper withBorder radius="md" p="md">
+        <Stack gap="md">
+          <Group align="flex-end">
+            <TextInput
+              label="Search questions"
+              placeholder="Search questions, answers, topics…"
+              leftSection={<IconSearch size={16} aria-hidden="true" />}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.currentTarget.value);
+                setPage(1);
+              }}
+              style={{ flex: "1 1 280px" }}
+            />
+            <Select
+              label="Topic"
+              placeholder="All topics"
+              data={topics}
+              value={topic}
+              onChange={(value) => {
+                setTopic(value);
+                setPage(1);
+              }}
+              clearable
+              style={{ flex: "0 1 220px" }}
+            />
+            <Button
+              variant="subtle"
+              onClick={clearFilters}
+              disabled={!search && !topic}
+            >
+              Clear filters
+            </Button>
+          </Group>
+          <Table.ScrollContainer minWidth={720}>
+            <Table
+              highlightOnHover
+              verticalSpacing="md"
+              horizontalSpacing="sm"
+              style={{ tableLayout: "fixed" }}
+              aria-label="Question bank"
+            >
+              <Table.Thead>
+                <Table.Tr>
+                  {columns.map(({ key, label, width }) => {
+                    const active = sort.key === key;
+                    const SortIcon = active
+                      ? sort.direction === "ascending"
+                        ? IconChevronUp
+                        : IconChevronDown
+                      : IconArrowsSort;
+                    return (
+                      <Table.Th
+                        key={key}
+                        scope="col"
+                        w={width}
+                        aria-sort={active ? sort.direction : "none"}
+                      >
+                        <UnstyledButton
+                          onClick={() => toggleSort(key)}
+                          w="100%"
+                          py="xs"
+                          fw={600}
+                          aria-label={`Sort by ${label.toLowerCase()} ${active && sort.direction === "ascending" ? "descending" : "ascending"}`}
+                        >
+                          <Group gap="xs" wrap="nowrap">
+                            <span>{label}</span>
+                            <SortIcon
+                              size={16}
+                              aria-hidden="true"
+                              style={{ flexShrink: 0 }}
+                            />
+                          </Group>
+                        </UnstyledButton>
+                      </Table.Th>
+                    );
+                  })}
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {pageRows.map((row) => (
+                  <Table.Tr key={row.id}>
+                    <Table.Td>
+                      <Text size="sm" fw={500}>
+                        {row.question}
+                      </Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Text size="sm">{row.answer}</Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Text size="sm">{row.topic}</Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Badge
+                        variant="light"
+                        color={row.visibility === "Public" ? "teal" : "gray"}
+                      >
+                        {row.visibility}
+                      </Badge>
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+                {rows.length === 0 && (
+                  <Table.Tr>
+                    <Table.Td colSpan={columns.length}>
+                      <Stack align="center" gap="xs" py="xl">
+                        <Text fw={500}>No matching questions</Text>
+                        <Text size="sm" c="dimmed">
+                          Try another search or clear your filters.
+                        </Text>
+                        <Button
+                          variant="light"
+                          size="xs"
+                          onClick={clearFilters}
+                        >
+                          Clear filters
+                        </Button>
+                      </Stack>
+                    </Table.Td>
+                  </Table.Tr>
+                )}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+          <div className={classes.tableFooter}>
+            <Pagination
+              className={classes.pagination}
+              total={totalPages}
+              value={currentPage}
+              onChange={setPage}
+              disabled={rows.length === 0}
+              getItemProps={(pageNumber) => ({
+                "aria-label": `go to page ${pageNumber}`,
+              })}
+            />
+            <Select
+              className={classes.pageLimit}
+              aria-label="questions per page"
+              data={["10", "25", "50", "100"]}
+              value={String(limit)}
+              onChange={(value) => {
+                if (value === null) return;
+                setLimit(Number(value));
+                setPage(1);
+              }}
+              allowDeselect={false}
+              w={75}
+            />
+          </div>
+        </Stack>
+      </Paper>
+    </Stack>
+  );
 }

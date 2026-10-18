@@ -1,0 +1,28 @@
+.tableFooter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+}
+
+.pagination {
+  grid-column: 2;
+}
+
+.pageLimit {
+  grid-column: 3;
+  justify-self: end;
+}
+
+@media (max-width: 62em) {
+  .tableFooter {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .pagination,
+  .pageLimit {
+    grid-column: 1;
+    justify-self: center;
+  }
+}
