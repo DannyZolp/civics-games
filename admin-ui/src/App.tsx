@@ -1,15 +1,16 @@
 import "@mantine/core/styles.css";
 
-import { Container, MantineProvider, Stack, Text, Title } from "@mantine/core";
+import { MantineProvider, Stack, Text, Title } from "@mantine/core";
 import { Link, Route, Switch } from "wouter";
+import { AdminLayout } from "./components/AdminLayout/AdminLayout";
 
 export default function App() {
   return (
     <MantineProvider>
-      <Container component="main" py="xl">
+      <AdminLayout>
         <Switch>
           <Route path="/">
-            <Title order={1}>Civics Games Admin</Title>
+            <Title order={1}>Dashboard</Title>
           </Route>
           <Route>
             <Stack>
@@ -19,7 +20,7 @@ export default function App() {
             </Stack>
           </Route>
         </Switch>
-      </Container>
+      </AdminLayout>
     </MantineProvider>
   );
 }
