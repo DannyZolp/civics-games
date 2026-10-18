@@ -1,4 +1,5 @@
 import "@mantine/core/styles.css";
+import "@mantine/tiptap/styles.css";
 
 import { MantineProvider, Stack, Text, Title } from "@mantine/core";
 import { Link, Route, Switch } from "wouter";
