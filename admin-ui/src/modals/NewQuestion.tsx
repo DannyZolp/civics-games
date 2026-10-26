@@ -1,19 +1,16 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import {
-  ActionIcon,
   Button,
   Divider,
   Group,
-  Modal,
   Paper,
   Select,
   Stack,
-  Switch,
   Text,
   Textarea,
   TextInput,
 } from "@mantine/core";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconLock, IconWorld } from "@tabler/icons-react";
 import {
   AnswerLogicEditor,
   type AnswerPart,
@@ -147,10 +144,12 @@ export const NewQuestion = () => {
   const [parts, setParts] = useState<AnswerPart[]>(() => [
     { id: crypto.randomUUID(), text: "" },
   ]);
+  const partInputs = useRef(new Map<string, HTMLInputElement>());
+  const answerParts = parts.slice(0, -1);
   const [tokens, setTokens] = useState<AnswerToken[]>([]);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const expressionError = logicError(tokens, parts);
+  const expressionError = logicError(tokens, answerParts);
 
   const onSubmit = (draft: NewQuestionDraft) => {};
 
@@ -161,7 +160,8 @@ export const NewQuestion = () => {
         setSubmitted(true);
         if (
           !text.trim() ||
-          parts.some((part) => !part.text.trim()) ||
+          answerParts.length === 0 ||
+          answerParts.some((part) => !part.text.trim()) ||
           expressionError ||
           editorError
         )
@@ -170,7 +170,7 @@ export const NewQuestion = () => {
           text: text.trim(),
           public: isPublic,
           categoryId,
-          answerParts: parts.map((part) => ({
+          answerParts: answerParts.map((part) => ({
             ...part,
             text: part.text.trim(),
           })),
@@ -197,66 +197,70 @@ export const NewQuestion = () => {
           {parts.map((part, index) => (
             <Paper key={part.id} withBorder p="sm" radius="md">
               <Group align="flex-start" wrap="nowrap">
-                <Textarea
+                <TextInput
+                  ref={(input) => {
+                    if (input) partInputs.current.set(part.id, input);
+                    else partInputs.current.delete(part.id);
+                  }}
                   label={partLabel(index)}
-                  placeholder="Enter answer text"
-                  autosize
-                  minRows={1}
-                  withAsterisk
+                  placeholder={
+                    index === parts.length - 1
+                      ? "Type to add an answer part"
+                      : "Enter answer text"
+                  }
+                  withAsterisk={index < parts.length - 1}
                   style={{ flex: 1 }}
                   value={part.text}
                   onChange={(event) => {
                     const value = event.currentTarget.value;
-                    setParts((current) =>
-                      current.map((item) =>
+                    if (!value.trim() && index < parts.length - 1) {
+                      // Keep keyboard focus in the list when this row disappears.
+                      partInputs.current.get(parts[index + 1].id)?.focus();
+                      setParts((current) =>
+                        current.filter((item) => item.id !== part.id),
+                      );
+                      return;
+                    }
+                    setParts((current) => {
+                      const next = current.map((item) =>
                         item.id === part.id ? { ...item, text: value } : item,
-                      ),
-                    );
+                      );
+                      if (next[next.length - 1].text.trim()) {
+                        next.push({ id: crypto.randomUUID(), text: "" });
+                      }
+                      return next;
+                    });
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                      return;
+                    event.preventDefault();
+                    const nextPart = parts[index + 1];
+                    if (nextPart) {
+                      const input = partInputs.current.get(nextPart.id);
+                      input?.focus();
+                      input?.select();
+                    }
                   }}
                   error={
-                    submitted && !part.text.trim()
+                    submitted &&
+                    !part.text.trim() &&
+                    (index < parts.length - 1 || answerParts.length === 0)
                       ? "Enter answer text."
                       : undefined
                   }
                 />
-                <ActionIcon
-                  type="button"
-                  variant="subtle"
-                  color="red"
-                  mt="lg"
-                  aria-label={`Remove ${partLabel(index)}`}
-                  disabled={parts.length === 1}
-                  onClick={() => {
-                    setParts((current) =>
-                      current.filter((item) => item.id !== part.id),
-                    );
-                  }}
-                >
-                  <IconTrash size={16} aria-hidden="true" />
-                </ActionIcon>
               </Group>
             </Paper>
           ))}
-          <Button
-            type="button"
-            variant="light"
-            leftSection={<IconPlus size={16} aria-hidden="true" />}
-            onClick={() =>
-              setParts((current) => [
-                ...current,
-                { id: crypto.randomUUID(), text: "" },
-              ])
-            }
-            style={{ alignSelf: "flex-start" }}
-          >
-            Add Part
-          </Button>
         </Stack>
         <AnswerLogicEditor
-          parts={parts.map((part, index) => ({
-            ...part,
-            label: partLabel(index),
-          }))}
+          parts={answerParts
+            .map((part, index) => ({
+              ...part,
+              label: partLabel(index),
+            }))
+            .filter((part) => part.text.trim())}
           error={submitted ? editorError || expressionError : null}
           onChange={(nextTokens, error) => {
             setTokens(nextTokens);
@@ -308,11 +312,6 @@ export const NewQuestion = () => {
           searchable
           clearable
         />
-        <Switch
-          label="Public"
-          checked={isPublic}
-          onChange={(event) => setIsPublic(event.currentTarget.checked)}
-        />
         <Textarea
           label="Notes"
           autosize
@@ -321,6 +320,23 @@ export const NewQuestion = () => {
           onChange={(event) => setInternalNotes(event.currentTarget.value)}
         />
         <Group justify="flex-end">
+          <Button
+            type="button"
+            variant="outline"
+            color={isPublic ? "teal.6" : "var(--mantine-color-dimmed)"}
+            mr="auto"
+            aria-pressed={isPublic}
+            onClick={() => setIsPublic((current) => !current)}
+            leftSection={
+              isPublic ? (
+                <IconWorld size={18} aria-hidden="true" />
+              ) : (
+                <IconLock size={18} aria-hidden="true" />
+              )
+            }
+          >
+            {isPublic ? "Public" : "Private"}
+          </Button>
           <Button
             type="button"
             variant="default"
