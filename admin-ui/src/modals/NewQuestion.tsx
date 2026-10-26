@@ -192,66 +192,67 @@ export const NewQuestion = () => {
           <div>
             <Text fw={600} size="sm">
               Answer
+              <Text span c="var(--mantine-color-error)" aria-hidden="true">
+                {" "}
+                *
+              </Text>
             </Text>
           </div>
           {parts.map((part, index) => (
-            <Paper key={part.id} withBorder p="sm" radius="md">
-              <Group align="flex-start" wrap="nowrap">
-                <TextInput
-                  ref={(input) => {
-                    if (input) partInputs.current.set(part.id, input);
-                    else partInputs.current.delete(part.id);
-                  }}
-                  label={partLabel(index)}
-                  placeholder={
-                    index === parts.length - 1
-                      ? "Type to add an answer part"
-                      : "Enter answer text"
+            <Group align="flex-start" wrap="nowrap" key={part.id}>
+              <TextInput
+                ref={(input) => {
+                  if (input) partInputs.current.set(part.id, input);
+                  else partInputs.current.delete(part.id);
+                }}
+                label={partLabel(index)}
+                placeholder={
+                  index === parts.length - 1
+                    ? "Type to add an answer part"
+                    : "Enter answer text"
+                }
+                style={{ flex: 1 }}
+                value={part.text}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  if (!value.trim() && index < parts.length - 1) {
+                    // Keep keyboard focus in the list when this row disappears.
+                    partInputs.current.get(parts[index + 1].id)?.focus();
+                    setParts((current) =>
+                      current.filter((item) => item.id !== part.id),
+                    );
+                    return;
                   }
-                  withAsterisk={index < parts.length - 1}
-                  style={{ flex: 1 }}
-                  value={part.text}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    if (!value.trim() && index < parts.length - 1) {
-                      // Keep keyboard focus in the list when this row disappears.
-                      partInputs.current.get(parts[index + 1].id)?.focus();
-                      setParts((current) =>
-                        current.filter((item) => item.id !== part.id),
-                      );
-                      return;
+                  setParts((current) => {
+                    const next = current.map((item) =>
+                      item.id === part.id ? { ...item, text: value } : item,
+                    );
+                    if (next[next.length - 1].text.trim()) {
+                      next.push({ id: crypto.randomUUID(), text: "" });
                     }
-                    setParts((current) => {
-                      const next = current.map((item) =>
-                        item.id === part.id ? { ...item, text: value } : item,
-                      );
-                      if (next[next.length - 1].text.trim()) {
-                        next.push({ id: crypto.randomUUID(), text: "" });
-                      }
-                      return next;
-                    });
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter" || event.nativeEvent.isComposing)
-                      return;
-                    event.preventDefault();
-                    const nextPart = parts[index + 1];
-                    if (nextPart) {
-                      const input = partInputs.current.get(nextPart.id);
-                      input?.focus();
-                      input?.select();
-                    }
-                  }}
-                  error={
-                    submitted &&
-                    !part.text.trim() &&
-                    (index < parts.length - 1 || answerParts.length === 0)
-                      ? "Enter answer text."
-                      : undefined
+                    return next;
+                  });
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                    return;
+                  event.preventDefault();
+                  const nextPart = parts[index + 1];
+                  if (nextPart) {
+                    const input = partInputs.current.get(nextPart.id);
+                    input?.focus();
+                    input?.select();
                   }
-                />
-              </Group>
-            </Paper>
+                }}
+                error={
+                  submitted &&
+                  !part.text.trim() &&
+                  (index < parts.length - 1 || answerParts.length === 0)
+                    ? "Enter answer text."
+                    : undefined
+                }
+              />
+            </Group>
           ))}
         </Stack>
         <AnswerLogicEditor
