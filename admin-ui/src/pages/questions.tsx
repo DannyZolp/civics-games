@@ -29,6 +29,8 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import classes from "./questions.module.css";
+import { NewQuestion } from "../modals/NewQuestion";
+import type { NewQuestionDraft } from "../modals/NewQuestion";
 
 type QuestionRow = {
   id: string;
@@ -107,6 +109,10 @@ const columns = [
 type SortKey = (typeof columns)[number]["key"];
 
 export function QuestionBank() {
+  const [newQuestionOpened, setNewQuestionOpened] = useState(false);
+  const [drafts, setDrafts] = useState<
+    { id: string; question: NewQuestionDraft }[]
+  >([]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
@@ -119,7 +125,14 @@ export function QuestionBank() {
   });
 
   const query = search.trim().toLocaleLowerCase();
-  const rows = sampleQuestions
+  const draftRows: QuestionRow[] = drafts.map(({ id, question }) => ({
+    id,
+    question: question.text,
+    answer: question.answerParts.map((part) => part.text).join("; "),
+    topic: "Uncategorized",
+    visibility: question.public ? "Public" : "Private",
+  }));
+  const rows = [...sampleQuestions, ...draftRows]
     .filter((row) =>
       columns.some(({ key }) => row[key].toLocaleLowerCase().includes(query)),
     )
@@ -148,18 +161,37 @@ export function QuestionBank() {
 
   return (
     <Stack gap="lg">
+      <NewQuestion
+        opened={newQuestionOpened}
+        onClose={() => setNewQuestionOpened(false)}
+        onSubmit={(question) => {
+          setDrafts((current) => [
+            ...current,
+            { id: crypto.randomUUID(), question },
+          ]);
+          setSearch("");
+          setPage(1);
+        }}
+      />
       <div>
         <Group justify="space-between" gap="md">
           <Title order={1}>Question Bank</Title>
           <Group gap="sm">
             <Button variant="default">Import</Button>
-            <Button variant="filled">Create</Button>
+            <Button variant="filled" onClick={() => setNewQuestionOpened(true)}>
+              Create
+            </Button>
           </Group>
         </Group>
         <Text c="dimmed" mt="xs">
           Browse questions and answers by topic. Select a column heading to
           sort.
         </Text>
+        {drafts.length > 0 && (
+          <Text size="sm" c="dimmed" mt="xs">
+            New questions are stored in this page only and will be lost on refresh.
+          </Text>
+        )}
       </div>
       <Paper withBorder radius="md" p="md">
         <Stack gap="md">

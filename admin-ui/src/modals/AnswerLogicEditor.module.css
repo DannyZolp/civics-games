@@ -1,0 +1,62 @@
+.wrapper {
+  position: relative;
+  margin-top: 6px;
+}
+
+.editor {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-default);
+  background: var(--mantine-color-body);
+
+  &:focus-within {
+    border-color: var(--mantine-primary-color-filled);
+  }
+
+  &[data-error="true"] {
+    border-color: var(--mantine-color-error);
+  }
+
+  :global(.tiptap) {
+    min-height: 80px;
+    padding: 10px 12px;
+    outline: none;
+    overflow-wrap: anywhere;
+    font-size: var(--mantine-font-size-sm);
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.part {
+  display: inline;
+  padding: 2px 6px;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  white-space: nowrap;
+}
+
+.menu {
+  position: absolute;
+  z-index: 5;
+  width: 280px;
+  max-width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+
+.option {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--mantine-radius-sm);
+
+  &[data-active="true"],
+  &:hover {
+    background: var(--mantine-primary-color-light);
+  }
+}
