@@ -10,6 +10,7 @@ import {
   Select,
   Slider,
   Stack,
+  Stepper,
   Text,
   Textarea,
   TextInput,
@@ -129,29 +130,33 @@ function logicError(tokens: AnswerToken[], parts: AnswerPart[]): string | null {
 }
 
 export function NewQuestion({
+  layout = "single-page",
   initialValues,
   initialNewCategory = null,
   fieldNotes = {},
   categories,
   onBusyChange,
-  submitLabel,
   onSubmit,
   onCreateCategory,
   onCancel,
   onSkip,
 }: {
+  layout?: "single-page" | "stepper";
   initialValues?: QuestionInput;
   initialNewCategory?: string | null;
   fieldNotes?: QuestionFieldNotes;
   categories: Category[];
   onBusyChange: (busy: boolean) => void;
-  submitLabel: string;
   onSubmit: (question: QuestionInput) => Promise<void>;
   onCreateCategory: (name: string) => Promise<Category>;
   onCancel: () => void;
   onSkip?: () => void;
 }) {
   const id = useId();
+  const isStepper = layout === "stepper";
+  const [activeStep, setActiveStep] = useState(0);
+  const [attemptedSteps, setAttemptedSteps] = useState<boolean[]>([]);
+  const panels = useRef<(HTMLDivElement | null)[]>([]);
   const [text, setText] = useState(initialValues?.text ?? "");
   const [isPublic, setIsPublic] = useState(initialValues?.public ?? false);
   const suggestedCategory = initialNewCategory?.trim() || null;
@@ -186,17 +191,84 @@ export function NewQuestion({
   );
   const [internalDevelopingStoryRisk, setInternalDevelopingStoryRisk] =
     useState(initialValues?.internalDevelopingStoryRisk ?? "low");
-  const [parts, setParts] = useState<AnswerPart[]>(() => [
-    ...(initialValues?.answer_parts.map(({ id, text }) => ({ id, text })) ??
-      []),
-    { id: crypto.randomUUID(), text: "" },
-  ]);
+  // Preserve existing expressions and import feedback that need the logic editor.
+  const initiallyMultipart = Boolean(
+    (initialValues?.answer_parts.length ?? 0) > 1 ||
+    (initialValues?.answerEvaluationExpression.trim() &&
+      initialValues.answerEvaluationExpression.trim().toLowerCase() !==
+        initialValues.answer_parts[0]?.id.toLowerCase()) ||
+    fieldNotes.answerEvaluationExpression,
+  );
+  const [multipart, setMultipart] = useState(initiallyMultipart);
+  const [parts, setParts] = useState<AnswerPart[]>(() => {
+    const initialParts =
+      initialValues?.answer_parts.map(({ id, text }) => ({ id, text })) ?? [];
+    if (!initialParts.length || initiallyMultipart)
+      initialParts.push({ id: crypto.randomUUID(), text: "" });
+    return initialParts;
+  });
   const partInputs = useRef(new Map<string, HTMLInputElement>());
-  const answerParts = parts.slice(0, -1);
+  const answerParts = multipart ? parts.slice(0, -1) : parts;
   const [tokens, setTokens] = useState<AnswerToken[]>([]);
+  const [editorInitialExpression, setEditorInitialExpression] = useState(
+    initialValues?.answerEvaluationExpression,
+  );
+  const answerTokens: AnswerToken[] = multipart
+    ? tokens
+    : [{ type: "part", partId: parts[0].id }];
   const [editorError, setEditorError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const expressionError = logicError(tokens, answerParts);
+  const expressionError = logicError(answerTokens, answerParts);
+  const invalidSteps = [
+    !text.trim(),
+    answerParts.length === 0 ||
+      answerParts.some((part) => !part.text.trim()) ||
+      Boolean(expressionError || (multipart && editorError)),
+    categoryId !== null &&
+      !categoryOptions.some((category) => category.id === categoryId),
+  ];
+  const showErrors = (step: number) =>
+    isStepper ? attemptedSteps[step] : submitted;
+
+  function restoreSingleAnswer(answer: AnswerPart) {
+    setParts([answer]);
+    setMultipart(false);
+    setTokens([{ type: "part", partId: answer.id }]);
+    setEditorError(null);
+    requestAnimationFrame(() => {
+      partInputs.current.get(answer.id)?.focus();
+    });
+  }
+
+  function goToStep(step: number, focusError = false) {
+    if (busy || pending.current) return;
+    setActiveStep(step);
+    requestAnimationFrame(() => {
+      const panel = panels.current[step];
+      const invalid = focusError
+        ? panel?.querySelector<HTMLElement>(
+            'input[aria-invalid="true"], textarea[aria-invalid="true"], [contenteditable="true"][aria-invalid="true"]',
+          )
+        : null;
+      const firstInput = panel?.querySelector<HTMLElement>(
+        'input:not([type="hidden"]), textarea, [contenteditable="true"]',
+      );
+      (invalid ?? firstInput)?.focus();
+    });
+  }
+
+  function nextStep() {
+    if (busy || pending.current) return;
+    setAttemptedSteps((current) => {
+      const next = [...current];
+      next[activeStep] = true;
+      return next;
+    });
+    goToStep(
+      invalidSteps[activeStep] ? activeStep : activeStep + 1,
+      invalidSteps[activeStep],
+    );
+  }
 
   function fieldError(field: keyof QuestionInput, validation?: string | null) {
     return (
@@ -210,22 +282,54 @@ export function NewQuestion({
     onBusyChange(value);
   }
 
+  const visibilityControl = (
+    <Input.Wrapper id={`${id}-visibility`} error={fieldNotes.public} mr="auto">
+      <Button
+        id={`${id}-visibility`}
+        type="button"
+        variant="outline"
+        color={
+          fieldNotes.public
+            ? "red"
+            : isPublic
+              ? "teal.6"
+              : "var(--mantine-color-dimmed)"
+        }
+        aria-invalid={Boolean(fieldNotes.public)}
+        aria-describedby={
+          fieldNotes.public ? `${id}-visibility-error` : undefined
+        }
+        aria-pressed={isPublic}
+        onClick={() => setIsPublic((current) => !current)}
+        leftSection={
+          isPublic ? (
+            <IconWorld size={18} aria-hidden="true" />
+          ) : (
+            <IconLock size={18} aria-hidden="true" />
+          )
+        }
+      >
+        {isPublic ? "Public" : "Private"}
+      </Button>
+    </Input.Wrapper>
+  );
+
   return (
     <form
       onSubmit={async (event) => {
         event.preventDefault();
         if (busy || pending.current) return;
-        setSubmitted(true);
-        if (
-          !text.trim() ||
-          answerParts.length === 0 ||
-          answerParts.some((part) => !part.text.trim()) ||
-          expressionError ||
-          editorError ||
-          (categoryId !== null &&
-            !categoryOptions.some((category) => category.id === categoryId))
-        )
+        if (isStepper && activeStep < 2) {
+          nextStep();
           return;
+        }
+        setSubmitted(true);
+        if (isStepper) setAttemptedSteps([true, true, true]);
+        const invalidStep = invalidSteps.findIndex(Boolean);
+        if (invalidStep !== -1) {
+          if (isStepper) goToStep(invalidStep, true);
+          return;
+        }
         setPending(true);
         try {
           let savedCategoryId = categoryId;
@@ -254,7 +358,7 @@ export function NewQuestion({
               id,
               text: text.trim(),
             })),
-            answerEvaluationExpression: tokens
+            answerEvaluationExpression: answerTokens
               .map((token) =>
                 token.type === "part" ? token.partId : token.value,
               )
@@ -280,295 +384,407 @@ export function NewQuestion({
     >
       <Fieldset disabled={busy} variant="unstyled">
         <Stack gap="lg">
-          <TextInput
-            label="Question"
-            placeholder="What are the three branches of government?"
-            withAsterisk
-            value={text}
-            onChange={(event) => setText(event.currentTarget.value)}
-            error={fieldError(
-              "text",
-              submitted && !text.trim() ? "Enter a question." : undefined,
-            )}
-          />
-          <Input.Wrapper
-            id={`${id}-answers`}
-            label="Answer"
-            labelElement="div"
-            withAsterisk
-            error={fieldNotes.answer_parts}
-            role="group"
-            aria-labelledby={`${id}-answers-label`}
-            aria-describedby={
-              fieldNotes.answer_parts ? `${id}-answers-error` : undefined
-            }
+          {isStepper && (
+            <Stepper
+              active={activeStep}
+              size="sm"
+              labelPosition="bottom"
+              allowNextStepsSelect={false}
+              onStepClick={(step) => {
+                if (step < activeStep) goToStep(step);
+              }}
+            >
+              <Stepper.Step label="Question" disabled={busy} />
+              <Stepper.Step label="Answers" disabled={busy} />
+              <Stepper.Step label="Metadata" disabled={busy} />
+            </Stepper>
+          )}
+          {isStepper && activeStep > 0 && (
+            <Text
+              c="dimmed"
+              size="sm"
+              ta={"center"}
+              style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+            >
+              {text}
+            </Text>
+          )}
+          {/* Keep the editor mounted, including its unfinished text and undo history. */}
+          <div
+            ref={(node) => {
+              panels.current[0] = node;
+            }}
+            hidden={isStepper && activeStep !== 0}
           >
-            <Stack gap="sm">
-              {parts.map((part, index) => (
-                <Group align="flex-start" wrap="nowrap" key={part.id}>
-                  <TextInput
-                    ref={(input) => {
-                      if (input) partInputs.current.set(part.id, input);
-                      else partInputs.current.delete(part.id);
-                    }}
-                    label={partLabel(index)}
-                    placeholder={
-                      index === parts.length - 1
-                        ? "Type to add an answer part"
-                        : "Enter answer text"
-                    }
-                    style={{ flex: 1 }}
-                    value={part.text}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      if (!value.trim() && index < parts.length - 1) {
-                        // Keep keyboard focus in the list when this row disappears.
-                        partInputs.current.get(parts[index + 1].id)?.focus();
-                        setParts((current) =>
-                          current.filter((item) => item.id !== part.id),
-                        );
-                        return;
-                      }
-                      setParts((current) => {
-                        const next = current.map((item) =>
-                          item.id === part.id ? { ...item, text: value } : item,
-                        );
-                        if (next[next.length - 1].text.trim()) {
-                          next.push({ id: crypto.randomUUID(), text: "" });
+            {isStepper ? (
+              <Textarea
+                label="Question"
+                placeholder="What are the three branches of government?"
+                withAsterisk
+                autosize
+                minRows={3}
+                data-autofocus
+                value={text}
+                onChange={(event) => setText(event.currentTarget.value)}
+                error={fieldError(
+                  "text",
+                  showErrors(0) && !text.trim()
+                    ? "Enter a question."
+                    : undefined,
+                )}
+              />
+            ) : (
+              <TextInput
+                label="Question"
+                placeholder="What are the three branches of government?"
+                withAsterisk
+                value={text}
+                onChange={(event) => setText(event.currentTarget.value)}
+                error={fieldError(
+                  "text",
+                  submitted && !text.trim() ? "Enter a question." : undefined,
+                )}
+              />
+            )}
+          </div>
+          <div
+            ref={(node) => {
+              panels.current[1] = node;
+            }}
+            hidden={isStepper && activeStep !== 1}
+          >
+            <Stack gap="lg">
+              <Input.Wrapper
+                id={`${id}-answers`}
+                label={multipart ? "Answer" : undefined}
+                labelElement="div"
+                withAsterisk={multipart}
+                error={fieldNotes.answer_parts}
+                role="group"
+                aria-labelledby={multipart ? `${id}-answers-label` : undefined}
+                aria-label={multipart ? undefined : "Answer"}
+                aria-describedby={
+                  fieldNotes.answer_parts ? `${id}-answers-error` : undefined
+                }
+              >
+                <Stack gap="sm">
+                  {parts.map((part, index) => (
+                    <Group align="flex-start" wrap="nowrap" key={part.id}>
+                      <TextInput
+                        ref={(input) => {
+                          if (input) partInputs.current.set(part.id, input);
+                          else partInputs.current.delete(part.id);
+                        }}
+                        label={multipart ? undefined : "Answer"}
+                        aria-label={multipart ? partLabel(index) : undefined}
+                        withAsterisk={!multipart}
+                        variant={
+                          multipart && index >= 2 && index === parts.length - 1
+                            ? "filled"
+                            : "default"
                         }
-                        return next;
+                        placeholder={
+                          multipart ? partLabel(index) : "Enter answer text"
+                        }
+                        style={{ flex: 1 }}
+                        value={part.text}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          if (
+                            multipart &&
+                            !value.trim() &&
+                            index < parts.length - 1
+                          ) {
+                            const remainingParts = parts.filter(
+                              (item) => item.id !== part.id,
+                            );
+                            const remainingAnswers = remainingParts.slice(
+                              0,
+                              -1,
+                            );
+                            if (remainingAnswers.length <= 1) {
+                              const answer =
+                                remainingAnswers[0] ?? remainingParts[0];
+                              restoreSingleAnswer(answer);
+                              return;
+                            }
+                            // Keep keyboard focus in the list when this row disappears.
+                            partInputs.current
+                              .get(parts[index + 1].id)
+                              ?.focus();
+                            setParts(remainingParts);
+                            return;
+                          }
+                          setParts((current) => {
+                            const next = current.map((item) =>
+                              item.id === part.id
+                                ? { ...item, text: value }
+                                : item,
+                            );
+                            if (
+                              multipart &&
+                              next[next.length - 1].text.trim()
+                            ) {
+                              next.push({ id: crypto.randomUUID(), text: "" });
+                            }
+                            return next;
+                          });
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.nativeEvent.isComposing) return;
+                          if (
+                            event.key === "Backspace" &&
+                            multipart &&
+                            index === 1 &&
+                            parts.length === 2 &&
+                            !event.currentTarget.value.trim()
+                          ) {
+                            event.preventDefault();
+                            restoreSingleAnswer(parts[0]);
+                            return;
+                          }
+                          if (event.key !== "Enter") return;
+                          event.preventDefault();
+                          const nextPart = parts[index + 1];
+                          if (nextPart) {
+                            const input = partInputs.current.get(nextPart.id);
+                            input?.focus();
+                            input?.select();
+                          }
+                        }}
+                        error={
+                          showErrors(1) &&
+                          !part.text.trim() &&
+                          (!multipart ||
+                            index < parts.length - 1 ||
+                            answerParts.length === 0)
+                            ? "Enter answer text."
+                            : Boolean(fieldNotes.answer_parts)
+                        }
+                      />
+                    </Group>
+                  ))}
+                </Stack>
+              </Input.Wrapper>
+              {!multipart && (
+                <Group>
+                  <Button
+                    type="button"
+                    variant="light"
+                    h={24}
+                    size="xs"
+                    fullWidth
+                    onClick={() => {
+                      if (busy || pending.current) return;
+                      const nextPart = { id: crypto.randomUUID(), text: "" };
+                      setParts((current) => [...current, nextPart]);
+                      setEditorInitialExpression(parts[0].id);
+                      setMultipart(true);
+                      requestAnimationFrame(() => {
+                        partInputs.current.get(nextPart.id)?.focus();
                       });
                     }}
-                    onKeyDown={(event) => {
-                      if (
-                        event.key !== "Enter" ||
-                        event.nativeEvent.isComposing
-                      )
-                        return;
-                      event.preventDefault();
-                      const nextPart = parts[index + 1];
-                      if (nextPart) {
-                        const input = partInputs.current.get(nextPart.id);
-                        input?.focus();
-                        input?.select();
-                      }
-                    }}
+                  >
+                    Add Part
+                  </Button>
+                </Group>
+              )}
+              {multipart && (
+                <>
+                  <Divider />
+                  <AnswerLogicEditor
+                    initialExpression={editorInitialExpression}
+                    disabled={busy}
+                    parts={answerParts.map((part, index) => ({
+                      ...part,
+                      label: partLabel(index),
+                    }))}
                     error={
-                      submitted &&
-                      !part.text.trim() &&
-                      (index < parts.length - 1 || answerParts.length === 0)
-                        ? "Enter answer text."
-                        : Boolean(fieldNotes.answer_parts)
+                      fieldError(
+                        "answerEvaluationExpression",
+                        showErrors(1) ? editorError || expressionError : null,
+                      ) ?? null
                     }
-                  />
-                </Group>
-              ))}
-            </Stack>
-          </Input.Wrapper>
-          <AnswerLogicEditor
-            initialExpression={initialValues?.answerEvaluationExpression}
-            disabled={busy}
-            parts={answerParts.map((part, index) => ({
-              ...part,
-              label: partLabel(index),
-            }))}
-            error={
-              fieldError(
-                "answerEvaluationExpression",
-                submitted ? editorError || expressionError : null,
-              ) ?? null
-            }
-            onChange={(nextTokens, error) => {
-              setTokens(nextTokens);
-              setEditorError(error);
-            }}
-          />
-
-          <Divider label="Metadata" labelPosition="left" />
-
-          <Select
-            label="Category"
-            placeholder="Search or create a category"
-            description={
-              pendingCategoryName
-                ? "This category will be created when you save the question."
-                : undefined
-            }
-            data={[
-              ...categoryOptions.map(({ id, name }) => ({
-                value: id,
-                label: name,
-              })),
-              ...(pendingCategoryName
-                ? [{ value: "__new_category__", label: pendingCategoryName }]
-                : []),
-              ...(canCreateCategory
-                ? [
-                    {
-                      value: "__create_category__",
-                      label: `Create new category “${newCategoryName}”`,
-                    },
-                  ]
-                : []),
-            ]}
-            value={pendingCategoryName ? "__new_category__" : categoryId}
-            searchValue={categorySearch}
-            onSearchChange={setCategorySearch}
-            error={fieldError(
-              "categoryId",
-              submitted &&
-                categoryId !== null &&
-                !categoryOptions.some((category) => category.id === categoryId)
-                ? "Choose an existing category or clear this selection."
-                : undefined,
-            )}
-            onChange={(value) => {
-              if (busy || pending.current) return;
-              if (value === "__create_category__" && canCreateCategory) {
-                setPendingCategoryName(newCategoryName);
-                setCategoryId(null);
-              } else if (value !== "__new_category__") {
-                setPendingCategoryName(null);
-                setCategoryId(value);
-              }
-              setCategorySearch("");
-            }}
-            filter={({ options, search }) =>
-              options.filter(
-                (option) =>
-                  "label" in option &&
-                  option.label
-                    .toLocaleLowerCase()
-                    .includes(search.trim().toLocaleLowerCase()),
-              )
-            }
-            nothingFoundMessage="No categories found"
-            searchable
-            clearable
-          />
-          <Grid>
-            <Grid.Col span={4}>
-              <Input.Wrapper
-                id={`${id}-difficulty`}
-                label="Difficulty"
-                labelElement="div"
-                error={fieldNotes.internalDifficulty}
-              >
-                <Group gap="sm" mt="xs">
-                  <Rating
-                    id={`${id}-difficulty`}
-                    count={3}
-                    fractions={1}
-                    size={"lg"}
-                    value={questionLevels.indexOf(internalDifficulty) + 1}
-                    allowClear={false}
-                    readOnly={busy}
-                    role="radiogroup"
-                    aria-labelledby={`${id}-difficulty-label`}
-                    aria-describedby={
-                      fieldNotes.internalDifficulty
-                        ? `${id}-difficulty-error`
-                        : undefined
-                    }
-                    getSymbolLabel={(value) =>
-                      `${Math.max(1, value)} star${value > 1 ? "s" : ""}: ${difficultyLabels[Math.max(0, value - 1)]}`
-                    }
-                    onChange={(value) => {
-                      if (!pending.current)
-                        setInternalDifficulty(
-                          questionLevels[Math.max(1, value) - 1],
-                        );
+                    onChange={(nextTokens, error) => {
+                      setTokens(nextTokens);
+                      setEditorError(error);
                     }}
                   />
-                  <Text size="sm" c="dimmed">
-                    {
-                      difficultyLabels[
-                        questionLevels.indexOf(internalDifficulty)
+                </>
+              )}
+            </Stack>
+          </div>
+
+          {!isStepper && <Divider label="Metadata" labelPosition="left" />}
+
+          <div
+            ref={(node) => {
+              panels.current[2] = node;
+            }}
+            hidden={isStepper && activeStep !== 2}
+          >
+            <Stack gap="lg">
+              <Select
+                label="Category"
+                placeholder="Search or create a category"
+                data={[
+                  ...categoryOptions.map(({ id, name }) => ({
+                    value: id,
+                    label: name,
+                  })),
+                  ...(pendingCategoryName
+                    ? [
+                        {
+                          value: "__new_category__",
+                          label: pendingCategoryName,
+                        },
                       ]
-                    }
-                  </Text>
-                </Group>
-              </Input.Wrapper>
-            </Grid.Col>
-            <Grid.Col span={8}>
-              <Input.Wrapper
-                id={`${id}-story-risk`}
-                label={`"Developing Story" Risk`}
-                labelElement="div"
-                error={fieldNotes.internalDevelopingStoryRisk}
-              >
-                <Slider
-                  min={0}
-                  max={2}
-                  step={1}
-                  restrictToMarks
-                  marks={riskLabels.map((label, value) => ({ value, label }))}
-                  value={questionLevels.indexOf(internalDevelopingStoryRisk)}
-                  label={(value) => riskLabels[value]}
-                  thumbLabel="Developing story risk"
-                  thumbValueText={(value) => riskLabels[value]}
-                  thumbProps={{
-                    "aria-describedby": fieldNotes.internalDevelopingStoryRisk
-                      ? `${id}-story-risk-error`
-                      : undefined,
-                  }}
-                  disabled={busy}
-                  mt="md"
-                  mb="xl"
-                  mx="sm"
-                  onChange={(value) => {
-                    if (!pending.current)
-                      setInternalDevelopingStoryRisk(questionLevels[value]);
-                  }}
-                />
-              </Input.Wrapper>
-            </Grid.Col>
-          </Grid>
-          <Textarea
-            label="Notes"
-            autosize
-            minRows={3}
-            value={internalNotes}
-            error={fieldNotes.internalNotes}
-            onChange={(event) => setInternalNotes(event.currentTarget.value)}
-          />
-          <Group justify="flex-end">
-            <Input.Wrapper
-              id={`${id}-visibility`}
-              error={fieldNotes.public}
-              mr="auto"
-            >
-              <Button
-                id={`${id}-visibility`}
-                type="button"
-                variant="outline"
-                color={
-                  fieldNotes.public
-                    ? "red"
-                    : isPublic
-                      ? "teal.6"
-                      : "var(--mantine-color-dimmed)"
-                }
-                aria-invalid={Boolean(fieldNotes.public)}
-                aria-describedby={
-                  fieldNotes.public ? `${id}-visibility-error` : undefined
-                }
-                aria-pressed={isPublic}
-                onClick={() => setIsPublic((current) => !current)}
-                leftSection={
-                  isPublic ? (
-                    <IconWorld size={18} aria-hidden="true" />
-                  ) : (
-                    <IconLock size={18} aria-hidden="true" />
+                    : []),
+                  ...(canCreateCategory
+                    ? [
+                        {
+                          value: "__create_category__",
+                          label: `Create new category “${newCategoryName}”`,
+                        },
+                      ]
+                    : []),
+                ]}
+                value={pendingCategoryName ? "__new_category__" : categoryId}
+                searchValue={categorySearch}
+                onSearchChange={setCategorySearch}
+                error={fieldError(
+                  "categoryId",
+                  showErrors(2) &&
+                    categoryId !== null &&
+                    !categoryOptions.some(
+                      (category) => category.id === categoryId,
+                    )
+                    ? "Choose an existing category or clear this selection."
+                    : undefined,
+                )}
+                onChange={(value) => {
+                  if (busy || pending.current) return;
+                  if (value === "__create_category__" && canCreateCategory) {
+                    setPendingCategoryName(newCategoryName);
+                    setCategoryId(null);
+                  } else if (value !== "__new_category__") {
+                    setPendingCategoryName(null);
+                    setCategoryId(value);
+                  }
+                  setCategorySearch("");
+                }}
+                filter={({ options, search }) =>
+                  options.filter(
+                    (option) =>
+                      "label" in option &&
+                      option.label
+                        .toLocaleLowerCase()
+                        .includes(search.trim().toLocaleLowerCase()),
                   )
                 }
-              >
-                {isPublic ? "Public" : "Private"}
-              </Button>
-            </Input.Wrapper>
-            <Button type="button" variant="default" onClick={onCancel}>
-              Cancel
-            </Button>
+                nothingFoundMessage="No categories found"
+                searchable
+                clearable
+              />
+              <Grid>
+                <Grid.Col span={isStepper ? { base: 12, xs: 4 } : 4}>
+                  <Input.Wrapper
+                    id={`${id}-difficulty`}
+                    label="Difficulty"
+                    labelElement="div"
+                    error={fieldNotes.internalDifficulty}
+                  >
+                    <Group gap="sm" mt="xs">
+                      <Rating
+                        id={`${id}-difficulty`}
+                        count={3}
+                        fractions={1}
+                        size={"lg"}
+                        value={questionLevels.indexOf(internalDifficulty) + 1}
+                        allowClear={false}
+                        readOnly={busy}
+                        role="radiogroup"
+                        aria-labelledby={`${id}-difficulty-label`}
+                        aria-describedby={
+                          fieldNotes.internalDifficulty
+                            ? `${id}-difficulty-error`
+                            : undefined
+                        }
+                        getSymbolLabel={(value) =>
+                          `${Math.max(1, value)} star${value > 1 ? "s" : ""}: ${difficultyLabels[Math.max(0, value - 1)]}`
+                        }
+                        onChange={(value) => {
+                          if (!pending.current)
+                            setInternalDifficulty(
+                              questionLevels[Math.max(1, value) - 1],
+                            );
+                        }}
+                      />
+                      <Text size="sm" c="dimmed">
+                        {
+                          difficultyLabels[
+                            questionLevels.indexOf(internalDifficulty)
+                          ]
+                        }
+                      </Text>
+                    </Group>
+                  </Input.Wrapper>
+                </Grid.Col>
+                <Grid.Col span={isStepper ? { base: 12, xs: 8 } : 8}>
+                  <Input.Wrapper
+                    id={`${id}-story-risk`}
+                    label={`"Developing Story" Risk`}
+                    labelElement="div"
+                    error={fieldNotes.internalDevelopingStoryRisk}
+                  >
+                    <Slider
+                      min={0}
+                      max={2}
+                      step={1}
+                      restrictToMarks
+                      marks={riskLabels.map((label, value) => ({
+                        value,
+                        label,
+                      }))}
+                      value={questionLevels.indexOf(
+                        internalDevelopingStoryRisk,
+                      )}
+                      label={(value) => riskLabels[value]}
+                      thumbLabel="Developing story risk"
+                      thumbValueText={(value) => riskLabels[value]}
+                      thumbProps={{
+                        "aria-describedby":
+                          fieldNotes.internalDevelopingStoryRisk
+                            ? `${id}-story-risk-error`
+                            : undefined,
+                      }}
+                      disabled={busy}
+                      mt="md"
+                      mb="xl"
+                      mx="sm"
+                      onChange={(value) => {
+                        if (!pending.current)
+                          setInternalDevelopingStoryRisk(questionLevels[value]);
+                      }}
+                    />
+                  </Input.Wrapper>
+                </Grid.Col>
+              </Grid>
+              <Textarea
+                label="Notes"
+                autosize
+                minRows={3}
+                value={internalNotes}
+                error={fieldNotes.internalNotes}
+                onChange={(event) =>
+                  setInternalNotes(event.currentTarget.value)
+                }
+              />
+              {isStepper && <Group>{visibilityControl}</Group>}
+            </Stack>
+          </div>
+          <Group justify="flex-end">
+            {!isStepper && visibilityControl}
             {onSkip && (
               <Button
                 type="button"
@@ -580,8 +796,17 @@ export function NewQuestion({
                 Skip question
               </Button>
             )}
+            {isStepper && activeStep > 0 && (
+              <Button
+                type="button"
+                variant="default"
+                onClick={() => goToStep(activeStep - 1)}
+              >
+                Back
+              </Button>
+            )}
             <Button type="submit" loading={busy}>
-              {submitLabel}
+              {isStepper && activeStep < 2 ? "Next" : "Create Question"}
             </Button>
           </Group>
         </Stack>

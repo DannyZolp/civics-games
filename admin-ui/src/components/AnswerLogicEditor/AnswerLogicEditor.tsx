@@ -5,6 +5,7 @@ import { Node, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/react";
 import type { JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { formatAnswerLogic } from "./formatAnswerLogic";
 import classes from "./AnswerLogicEditor.module.css";
 
 export type AnswerPart = { id: string; text: string };
@@ -242,6 +243,12 @@ export function AnswerLogicEditor({
       setActive(0);
     };
     const close = () => setMenu(null);
+    const onBlur = () => {
+      const transaction = editor.state.tr;
+      formatAnswerLogic(transaction);
+      if (transaction.docChanged) editor.view.dispatch(transaction);
+      close();
+    };
     const onScroll = (event: Event) => {
       if (
         event.target instanceof Element &&
@@ -253,14 +260,14 @@ export function AnswerLogicEditor({
     editor.on("selectionUpdate", positionMenu);
     editor.on("update", positionMenu);
     editor.on("focus", positionMenu);
-    editor.on("blur", close);
+    editor.on("blur", onBlur);
     window.addEventListener("resize", close);
     window.addEventListener("scroll", onScroll, true);
     return () => {
       editor.off("selectionUpdate", positionMenu);
       editor.off("update", positionMenu);
       editor.off("focus", positionMenu);
-      editor.off("blur", close);
+      editor.off("blur", onBlur);
       window.removeEventListener("resize", close);
       window.removeEventListener("scroll", onScroll, true);
     };
@@ -276,6 +283,7 @@ export function AnswerLogicEditor({
           { type: "text", text: "ANY(1, )" },
         ])
         .setTextSelection({ from: menu.from + 4, to: menu.from + 5 })
+        .command(({ tr }) => formatAnswerLogic(tr, true))
         .run();
       setMenu(null);
       return;
@@ -295,6 +303,7 @@ export function AnswerLogicEditor({
             ]
           : [{ type: "text", text: `${option.value} ` }],
       )
+      .command(({ tr }) => formatAnswerLogic(tr, true))
       .run();
   }
 
@@ -307,6 +316,8 @@ export function AnswerLogicEditor({
           id,
           role: "combobox",
           "aria-label": "Answer logic",
+          // Mantine checks the event target before our editor key handler runs.
+          "data-mantine-stop-propagation": "true",
           "aria-autocomplete": "list",
           "aria-expanded": String(Boolean(menu)),
           "aria-controls": `${id}-suggestions`,
@@ -318,7 +329,7 @@ export function AnswerLogicEditor({
         },
         handleKeyDown: (_view, event) => {
           if (event.isComposing) return false;
-          if (event.key === "Escape" && menu) {
+          if (event.key === "Escape") {
             setMenu(null);
             event.stopPropagation();
             return true;

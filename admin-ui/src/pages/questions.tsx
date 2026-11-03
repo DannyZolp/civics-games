@@ -193,9 +193,9 @@ export function QuestionBank() {
         <Stack>
           <NewQuestion
             key={crypto.randomUUID()}
+            layout={questionId ? "single-page" : "stepper"}
             initialValues={input}
             categories={categories ?? []}
-            submitLabel={questionId ? "Save changes" : "Create question"}
             onCancel={() => modals.close(modalId)}
             onBusyChange={(busy) =>
               modals.updateModal({
@@ -442,9 +442,7 @@ export function QuestionBank() {
                   <Table.Th scope="col" w="30%">
                     Answer
                   </Table.Th>
-                  <Table.Th scope="col">
-                    Topic
-                  </Table.Th>
+                  <Table.Th scope="col">Topic</Table.Th>
                   <Table.Th
                     scope="col"
                     w={120}
@@ -538,7 +536,9 @@ export function QuestionBank() {
                           count={3}
                           size="xs"
                           value={
-                            questionLevels.indexOf(question.internalDifficulty) + 1
+                            questionLevels.indexOf(
+                              question.internalDifficulty,
+                            ) + 1
                           }
                           readOnly
                           role="img"

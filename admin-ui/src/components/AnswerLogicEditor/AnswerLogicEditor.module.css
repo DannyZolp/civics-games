@@ -41,7 +41,6 @@
 
 .menu {
   position: absolute;
-  z-index: 5;
   width: 280px;
   max-width: 100%;
   max-height: 220px;
