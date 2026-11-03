@@ -45,6 +45,8 @@ import {
   type QuestionInput,
 } from "../api/questions";
 import { NewQuestion } from "../modals/NewQuestion";
+import { EditQuestion } from "../modals/EditQuestion";
+import type { QuestionFormProps } from "../modals/QuestionForm";
 import { ImportQuestion } from "../modals/ImportQuestion";
 import classes from "./questions.module.css";
 
@@ -167,8 +169,8 @@ export function QuestionBank() {
     };
   }, []);
 
-  function refresh(message: string) {
-    notifications.show({ color: "teal", message });
+  function refresh(message?: string) {
+    if (message) notifications.show({ color: "teal", message });
     if (!mounted.current) return;
     modals.close(modalId);
     if (after) setCursors([undefined]);
@@ -184,44 +186,50 @@ export function QuestionBank() {
     input?: QuestionInput;
     questionId?: string;
   }) {
+    const formProps: QuestionFormProps = {
+      categories: categories ?? [],
+      onCancel: () => modals.close(modalId),
+      onBusyChange: (busy) =>
+        modals.updateModal({
+          modalId,
+          closeOnClickOutside: !busy,
+          closeOnEscape: !busy,
+          withCloseButton: !busy,
+        }),
+      onSubmit: async (input) => {
+        const saved = await writeJson<Question[]>(
+          "/questions",
+          questionId ? "PATCH" : "POST",
+          questionId
+            ? [{ filter: { ids: [questionId] }, changes: input }]
+            : [input],
+        );
+        if (!saved.length)
+          throw new Error(
+            "This question no longer exists. Close this form and reload the bank.",
+          );
+        refresh(questionId ? undefined : "Question created.");
+      },
+      onCreateCategory: createCategory,
+    };
     modals.close(modalId);
     modals.open({
       modalId,
       title,
       size: "lg",
-      children: (
-        <Stack>
-          <NewQuestion
-            key={crypto.randomUUID()}
-            layout={questionId ? "single-page" : "stepper"}
-            initialValues={input}
-            categories={categories ?? []}
-            onCancel={() => modals.close(modalId)}
-            onBusyChange={(busy) =>
-              modals.updateModal({
-                modalId,
-                closeOnClickOutside: !busy,
-                closeOnEscape: !busy,
-                withCloseButton: !busy,
-              })
-            }
-            onSubmit={async (input) => {
-              const saved = await writeJson<Question[]>(
-                "/questions",
-                questionId ? "PATCH" : "POST",
-                questionId
-                  ? [{ filter: { ids: [questionId] }, changes: input }]
-                  : [input],
-              );
-              if (!saved.length)
-                throw new Error(
-                  "This question no longer exists. Close this form and reload the bank.",
-                );
-              refresh(questionId ? "Question updated." : "Question created.");
-            }}
-            onCreateCategory={createCategory}
-          />
-        </Stack>
+      children: questionId && input ? (
+        <EditQuestion
+          {...formProps}
+          key={crypto.randomUUID()}
+          initialValues={input}
+        />
+      ) : (
+        <NewQuestion
+          {...formProps}
+          key={crypto.randomUUID()}
+          layout="stepper"
+          initialValues={input}
+        />
       ),
     });
   }
