@@ -8,7 +8,7 @@ export { matchPlayer } from "./match/player.js";
 export { matchQuestion } from "./match/question.js";
 export { matchTeam } from "./match/team.js";
 export { player } from "./player.js";
-export { question } from "./question.js";
+export { question, questionLowMediumHigh } from "./question.js";
 export { round } from "./round/index.js";
 export { roundQuestion } from "./round/question.js";
 export { school } from "./school/index.js";
