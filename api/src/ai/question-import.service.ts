@@ -31,6 +31,8 @@ When a rating is absent, estimate it from the supplied question and answer requi
 - Difficulty: low for basic civics facts and straightforward recall, medium for less familiar
   facts or applying a concept, hard for specialized knowledge or complex, multi-step reasoning.
   Judge the knowledge and reasoning required, not just question length or the number of answers.
+  In the past, difficulty has been represented on a numerical scale and a qualitative scale. For your
+  purposes, 1 = low, 2 = medium, and 3 = hard.
 - Developing story risk: low for stable historical facts or established concepts, medium for
   answers that can change periodically (such as current officeholders), hard for rapidly
   evolving or unresolved events (such as pending elections or ongoing proceedings).
