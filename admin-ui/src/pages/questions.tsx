@@ -105,7 +105,7 @@ const sampleQuestions: QuestionRow[] = [
 ];
 
 const columns = [
-  { key: "visibility", label: "", width: "2%" },
+  { key: "visibility", label: "", width: "4%" },
   { key: "question", label: "Question", width: "35%" },
   { key: "answer", label: "Answer", width: "30%" },
   { key: "topic", label: "Topic", width: "16%" },
