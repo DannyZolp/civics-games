@@ -1,12 +1,12 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   Button,
   Divider,
   Fieldset,
   Group,
+  Input,
   Select,
   Stack,
-  Text,
   Textarea,
   TextInput,
 } from "@mantine/core";
@@ -16,7 +16,11 @@ import {
   type AnswerPart,
   type AnswerToken,
 } from "../components/AnswerLogicEditor/AnswerLogicEditor";
-import type { Category, QuestionInput } from "../api/questions";
+import type {
+  Category,
+  QuestionInput,
+  QuestionFieldNotes,
+} from "../api/questions";
 import { notifications } from "@mantine/notifications";
 
 function partLabel(index: number): string {
@@ -117,21 +121,26 @@ function logicError(tokens: AnswerToken[], parts: AnswerPart[]): string | null {
 
 export function NewQuestion({
   initialValues,
+  fieldNotes = {},
   categories,
   onBusyChange,
   submitLabel,
   onSubmit,
   onCreateCategory,
   onCancel,
+  onSkip,
 }: {
   initialValues?: QuestionInput;
+  fieldNotes?: QuestionFieldNotes;
   categories: Category[];
   onBusyChange: (busy: boolean) => void;
   submitLabel: string;
   onSubmit: (question: QuestionInput) => Promise<void>;
   onCreateCategory: (name: string) => Promise<Category>;
   onCancel: () => void;
+  onSkip?: () => void;
 }) {
+  const id = useId();
   const [text, setText] = useState(initialValues?.text ?? "");
   const [isPublic, setIsPublic] = useState(initialValues?.public ?? false);
   const [categoryId, setCategoryId] = useState<string | null>(
@@ -163,6 +172,12 @@ export function NewQuestion({
   const [editorError, setEditorError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const expressionError = logicError(tokens, answerParts);
+
+  function fieldError(field: keyof QuestionInput, validation?: string | null) {
+    return (
+      [fieldNotes[field], validation].filter(Boolean).join(" ") || undefined
+    );
+  }
 
   function setPending(value: boolean) {
     pending.current = value;
@@ -226,75 +241,85 @@ export function NewQuestion({
             withAsterisk
             value={text}
             onChange={(event) => setText(event.currentTarget.value)}
-            error={submitted && !text.trim() ? "Enter a question." : undefined}
+            error={fieldError(
+              "text",
+              submitted && !text.trim() ? "Enter a question." : undefined,
+            )}
           />
-          <Stack gap="sm">
-            <div>
-              <Text fw={600} size="sm">
-                Answer
-                <Text span c="var(--mantine-color-error)" aria-hidden="true">
-                  {" "}
-                  *
-                </Text>
-              </Text>
-            </div>
-            {parts.map((part, index) => (
-              <Group align="flex-start" wrap="nowrap" key={part.id}>
-                <TextInput
-                  ref={(input) => {
-                    if (input) partInputs.current.set(part.id, input);
-                    else partInputs.current.delete(part.id);
-                  }}
-                  label={partLabel(index)}
-                  placeholder={
-                    index === parts.length - 1
-                      ? "Type to add an answer part"
-                      : "Enter answer text"
-                  }
-                  style={{ flex: 1 }}
-                  value={part.text}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    if (!value.trim() && index < parts.length - 1) {
-                      // Keep keyboard focus in the list when this row disappears.
-                      partInputs.current.get(parts[index + 1].id)?.focus();
-                      setParts((current) =>
-                        current.filter((item) => item.id !== part.id),
-                      );
-                      return;
+          <Input.Wrapper
+            id={`${id}-answers`}
+            label="Answer"
+            labelElement="div"
+            withAsterisk
+            error={fieldNotes.answer_parts}
+            role="group"
+            aria-labelledby={`${id}-answers-label`}
+            aria-describedby={
+              fieldNotes.answer_parts ? `${id}-answers-error` : undefined
+            }
+          >
+            <Stack gap="sm">
+              {parts.map((part, index) => (
+                <Group align="flex-start" wrap="nowrap" key={part.id}>
+                  <TextInput
+                    ref={(input) => {
+                      if (input) partInputs.current.set(part.id, input);
+                      else partInputs.current.delete(part.id);
+                    }}
+                    label={partLabel(index)}
+                    placeholder={
+                      index === parts.length - 1
+                        ? "Type to add an answer part"
+                        : "Enter answer text"
                     }
-                    setParts((current) => {
-                      const next = current.map((item) =>
-                        item.id === part.id ? { ...item, text: value } : item,
-                      );
-                      if (next[next.length - 1].text.trim()) {
-                        next.push({ id: crypto.randomUUID(), text: "" });
+                    style={{ flex: 1 }}
+                    value={part.text}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      if (!value.trim() && index < parts.length - 1) {
+                        // Keep keyboard focus in the list when this row disappears.
+                        partInputs.current.get(parts[index + 1].id)?.focus();
+                        setParts((current) =>
+                          current.filter((item) => item.id !== part.id),
+                        );
+                        return;
                       }
-                      return next;
-                    });
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter" || event.nativeEvent.isComposing)
-                      return;
-                    event.preventDefault();
-                    const nextPart = parts[index + 1];
-                    if (nextPart) {
-                      const input = partInputs.current.get(nextPart.id);
-                      input?.focus();
-                      input?.select();
+                      setParts((current) => {
+                        const next = current.map((item) =>
+                          item.id === part.id ? { ...item, text: value } : item,
+                        );
+                        if (next[next.length - 1].text.trim()) {
+                          next.push({ id: crypto.randomUUID(), text: "" });
+                        }
+                        return next;
+                      });
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key !== "Enter" ||
+                        event.nativeEvent.isComposing
+                      )
+                        return;
+                      event.preventDefault();
+                      const nextPart = parts[index + 1];
+                      if (nextPart) {
+                        const input = partInputs.current.get(nextPart.id);
+                        input?.focus();
+                        input?.select();
+                      }
+                    }}
+                    error={
+                      submitted &&
+                      !part.text.trim() &&
+                      (index < parts.length - 1 || answerParts.length === 0)
+                        ? "Enter answer text."
+                        : Boolean(fieldNotes.answer_parts)
                     }
-                  }}
-                  error={
-                    submitted &&
-                    !part.text.trim() &&
-                    (index < parts.length - 1 || answerParts.length === 0)
-                      ? "Enter answer text."
-                      : undefined
-                  }
-                />
-              </Group>
-            ))}
-          </Stack>
+                  />
+                </Group>
+              ))}
+            </Stack>
+          </Input.Wrapper>
           <AnswerLogicEditor
             initialExpression={initialValues?.answerEvaluationExpression}
             disabled={busy}
@@ -302,7 +327,12 @@ export function NewQuestion({
               ...part,
               label: partLabel(index),
             }))}
-            error={submitted ? editorError || expressionError : null}
+            error={
+              fieldError(
+                "answerEvaluationExpression",
+                submitted ? editorError || expressionError : null,
+              ) ?? null
+            }
             onChange={(nextTokens, error) => {
               setTokens(nextTokens);
               setEditorError(error);
@@ -334,13 +364,14 @@ export function NewQuestion({
             value={categoryId}
             searchValue={categorySearch}
             onSearchChange={setCategorySearch}
-            error={
+            error={fieldError(
+              "categoryId",
               submitted &&
-              categoryId !== null &&
-              !categoryOptions.some((category) => category.id === categoryId)
+                categoryId !== null &&
+                !categoryOptions.some((category) => category.id === categoryId)
                 ? "Choose an existing category or clear this selection."
-                : undefined
-            }
+                : undefined,
+            )}
             onChange={async (value) => {
               if (busy || pending.current) return;
               if (value === "__create_category__" && canCreateCategory) {
@@ -386,29 +417,57 @@ export function NewQuestion({
             autosize
             minRows={3}
             value={internalNotes}
+            error={fieldNotes.internalNotes}
             onChange={(event) => setInternalNotes(event.currentTarget.value)}
           />
           <Group justify="flex-end">
-            <Button
-              type="button"
-              variant="outline"
-              color={isPublic ? "teal.6" : "var(--mantine-color-dimmed)"}
+            <Input.Wrapper
+              id={`${id}-visibility`}
+              error={fieldNotes.public}
               mr="auto"
-              aria-pressed={isPublic}
-              onClick={() => setIsPublic((current) => !current)}
-              leftSection={
-                isPublic ? (
-                  <IconWorld size={18} aria-hidden="true" />
-                ) : (
-                  <IconLock size={18} aria-hidden="true" />
-                )
-              }
             >
-              {isPublic ? "Public" : "Private"}
-            </Button>
+              <Button
+                id={`${id}-visibility`}
+                type="button"
+                variant="outline"
+                color={
+                  fieldNotes.public
+                    ? "red"
+                    : isPublic
+                      ? "teal.6"
+                      : "var(--mantine-color-dimmed)"
+                }
+                aria-invalid={Boolean(fieldNotes.public)}
+                aria-describedby={
+                  fieldNotes.public ? `${id}-visibility-error` : undefined
+                }
+                aria-pressed={isPublic}
+                onClick={() => setIsPublic((current) => !current)}
+                leftSection={
+                  isPublic ? (
+                    <IconWorld size={18} aria-hidden="true" />
+                  ) : (
+                    <IconLock size={18} aria-hidden="true" />
+                  )
+                }
+              >
+                {isPublic ? "Public" : "Private"}
+              </Button>
+            </Input.Wrapper>
             <Button type="button" variant="default" onClick={onCancel}>
               Cancel
             </Button>
+            {onSkip && (
+              <Button
+                type="button"
+                variant="default"
+                onClick={() => {
+                  if (!pending.current) onSkip();
+                }}
+              >
+                Skip question
+              </Button>
+            )}
             <Button type="submit" loading={busy}>
               {submitLabel}
             </Button>

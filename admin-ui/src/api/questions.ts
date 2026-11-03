@@ -9,6 +9,8 @@ export type QuestionInput = {
   internalNotes: string | null;
 };
 
+export type QuestionFieldNotes = Partial<Record<keyof QuestionInput, string>>;
+
 export type Question = QuestionInput & {
   id: string;
   authorId: string | null;

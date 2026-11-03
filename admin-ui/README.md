@@ -79,8 +79,13 @@ Uploading a CSV replaces the Markdown input with an import progress bar and a
 Start button. Start submits the first three rows to `/ai/question-import`, each
 with its headers. While the current question is reviewed, the queue prepares up
 to three upcoming questions. Reviews stay in CSV order, regardless of request
-completion order. Each draft uses the normal editable form and displays AI notes.
-Only successfully saved questions count toward import progress; preparation
-failures can be retried without repeating successful requests, and save failures
-preserve edits. Closing the modal cancels pending AI requests and discards unsaved
-drafts; questions already saved remain imported. The bank refreshes on close.
+completion order. Each draft uses the normal editable form and displays AI
+annotations as Mantine field errors beside the corresponding inputs. Annotations
+remain visible alongside validation errors and do not independently block saving.
+Questions can be skipped during preparation, after a preparation failure, or
+during review. Skipping cancels that row's pending AI request and advances the
+queue without saving. Progress counts processed rows and reports imported and
+skipped totals separately. Preparation failures can be retried without repeating
+successful requests, and save failures preserve edits. Closing the modal cancels
+pending AI requests and discards unsaved drafts; questions already saved remain
+imported. The bank refreshes on close.

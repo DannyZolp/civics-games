@@ -73,15 +73,21 @@ export function ImportQuestion({
     const rows = file ? sources : [markdown.trim()];
     if (!rows?.length || !rows[0]) return;
     setSources(rows);
-    setProgress({ index: 0 });
+    setProgress({ index: 0, skipped: 0 });
     queue.current = new QuestionImportQueue(rows, prepareQuestion, setProgress);
     queue.current.start();
   }
 
   const total = sources?.length ?? 0;
-  const imported = progress?.index ?? 0;
+  const processed = progress?.index ?? 0;
+  const skipped = progress?.skipped ?? 0;
+  const imported = processed - skipped;
   const draft = progress?.result?.draft;
-  const complete = progress !== null && imported === total;
+  const complete = progress !== null && processed === total;
+
+  function skip() {
+    queue.current?.skip(processed);
+  }
 
   return (
     <Stack>
@@ -101,12 +107,12 @@ export function ImportQuestion({
         <Stack gap="xs">
           <Text size="sm">{file.name}</Text>
           <Text size="sm" role="status">
-            {imported} of {total} questions imported
+            {imported} imported · {skipped} skipped · {total} total
           </Text>
           <Progress
-            value={total ? (imported / total) * 100 : 0}
-            aria-label="Questions imported"
-            aria-valuetext={`${imported} of ${total} questions imported`}
+            value={total ? (processed / total) * 100 : 0}
+            aria-label="Import progress"
+            aria-valuetext={`${processed} of ${total} questions processed: ${imported} imported, ${skipped} skipped`}
           />
           {!progress && (
             <Text size="sm" c="dimmed">
@@ -157,12 +163,12 @@ export function ImportQuestion({
       {progress && !complete && (
         <>
           <Text fw={600}>
-            Review question {imported + 1} of {total}
+            Review question {processed + 1} of {total}
           </Text>
           {progress.result?.error ? (
             <Alert
               color="red"
-              title={`Could not prepare question ${imported + 1}`}
+              title={`Could not prepare question ${processed + 1}`}
             >
               <Stack gap="xs">
                 <Text size="sm">{progress.result.error}</Text>
@@ -179,23 +185,14 @@ export function ImportQuestion({
           ) : null}
           {draft ? (
             <>
-              {draft.notes.length > 0 && (
-                <Alert color="yellow" title="Review import notes">
-                  <Stack gap="xs">
-                    {draft.notes.map((note, index) => (
-                      <Text size="sm" key={index}>
-                        {note}
-                      </Text>
-                    ))}
-                  </Stack>
-                </Alert>
-              )}
               <NewQuestion
-                key={imported}
+                key={processed}
                 initialValues={draft.input}
+                fieldNotes={draft.notes}
                 categories={categoryOptions}
                 submitLabel="Save question"
                 onCancel={onCancel}
+                onSkip={skip}
                 onBusyChange={onBusyChange}
                 onCreateCategory={async (name) => {
                   const category = await onCreateCategory(name);
@@ -219,15 +216,22 @@ export function ImportQuestion({
               />
             </>
           ) : (
-            <Button variant="default" onClick={onCancel}>
-              Cancel import
-            </Button>
+            <Group justify="flex-end">
+              <Button variant="default" onClick={onCancel}>
+                Cancel import
+              </Button>
+              <Button variant="default" onClick={skip}>
+                Skip question
+              </Button>
+            </Group>
           )}
         </>
       )}
       {complete && (
         <>
-          <Text>All {total} questions have been imported.</Text>
+          <Text>
+            Import complete: {imported} imported, {skipped} skipped.
+          </Text>
           <Group justify="flex-end">
             <Button onClick={onCancel}>Done</Button>
           </Group>

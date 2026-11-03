@@ -4,16 +4,8 @@ import {
   writeJson,
   type ImportedQuestion,
   type QuestionInput,
+  type QuestionFieldNotes,
 } from "./questions";
-
-const importLabels: Record<string, string> = {
-  text: "Question",
-  public: "Visibility",
-  categoryId: "Category",
-  answerParts: "Answers",
-  answerEvaluationExpression: "Answer logic",
-  internalNotes: "Notes",
-};
 
 export function csvQuestionSources(csv: string): string[] {
   const parsed = Papa.parse<string[]>(csv, {
@@ -40,11 +32,15 @@ export function csvQuestionSources(csv: string): string[] {
   });
 }
 
-export type ImportDraft = { input: QuestionInput; notes: string[] };
+export type ImportDraft = { input: QuestionInput; notes: QuestionFieldNotes };
 export type ImportResult =
   | { draft: ImportDraft; error?: never }
   | { error: string; draft?: never };
-export type ImportProgress = { index: number; result?: ImportResult };
+export type ImportProgress = {
+  index: number;
+  skipped: number;
+  result?: ImportResult;
+};
 
 export async function prepareQuestion(
   markdown: string,
@@ -58,15 +54,22 @@ export async function prepareQuestion(
   );
   return {
     input: importedQuestionInput(draft),
-    notes: Object.entries(draft)
-      .filter(([, field]) => field.notes)
-      .map(([name, field]) => `${importLabels[name]}: ${field.notes}`),
+    notes: {
+      text: draft.text.notes.trim() || undefined,
+      public: draft.public.notes.trim() || undefined,
+      categoryId: draft.categoryId.notes.trim() || undefined,
+      answer_parts: draft.answerParts.notes.trim() || undefined,
+      answerEvaluationExpression:
+        draft.answerEvaluationExpression.notes.trim() || undefined,
+      internalNotes: draft.internalNotes.notes.trim() || undefined,
+    },
   };
 }
 
 // Keep the current review plus three upcoming rows ready or in flight.
 export class QuestionImportQueue {
   private index = 0;
+  private skipped = 0;
   private stopped = false;
   private results = new Map<number, ImportResult>();
   private requests = new Map<number, AbortController>();
@@ -91,6 +94,19 @@ export class QuestionImportQueue {
 
   advance() {
     if (this.stopped || !this.results.get(this.index)?.draft) return;
+    this.next();
+  }
+
+  skip(index: number) {
+    if (this.stopped || index !== this.index || index >= this.sources.length)
+      return;
+    this.requests.get(index)?.abort();
+    this.requests.delete(index);
+    this.skipped += 1;
+    this.next();
+  }
+
+  private next() {
     this.results.delete(this.index);
     this.index += 1;
     this.publish();
@@ -111,7 +127,11 @@ export class QuestionImportQueue {
 
   private publish() {
     if (this.stopped) return;
-    this.onChange({ index: this.index, result: this.results.get(this.index) });
+    this.onChange({
+      index: this.index,
+      skipped: this.skipped,
+      result: this.results.get(this.index),
+    });
     this.fill();
   }
 
@@ -127,10 +147,11 @@ export class QuestionImportQueue {
       this.requests.set(index, controller);
       void this.prepare(this.sources[index], controller.signal)
         .then((draft) => {
-          if (!this.stopped) this.results.set(index, { draft });
+          if (!this.stopped && !controller.signal.aborted)
+            this.results.set(index, { draft });
         })
         .catch((error: unknown) => {
-          if (!this.stopped)
+          if (!this.stopped && !controller.signal.aborted)
             this.results.set(index, {
               error:
                 error instanceof Error
