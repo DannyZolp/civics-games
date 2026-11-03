@@ -1,14 +1,16 @@
 import {
   boolean,
   index,
-  integer,
   json,
+  pgEnum,
   pgTable,
   timestamp,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
 import { category } from "./category.js";
+
+const lmh = pgEnum("questionLowMediumHigh", ["low", "medium", "hard"]);
 
 export const question = pgTable(
   "question",
@@ -19,8 +21,8 @@ export const question = pgTable(
     categoryId: uuid().references(() => category.id),
     answerParts: json().notNull().default([]),
     answerEvaluationExpression: varchar().notNull(),
-    internalDifficulty: integer().notNull().default(1),
-    internalDevelopingStoryRisk: integer().notNull().default(0),
+    internalDifficulty: lmh().notNull().default("low"),
+    internalDevelopingStoryRisk: lmh().notNull().default("low"),
     internalNotes: varchar(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
