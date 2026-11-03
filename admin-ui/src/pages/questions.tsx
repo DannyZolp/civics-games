@@ -25,7 +25,6 @@ import {
   IconArrowUp,
   IconArrowsSort,
   IconCopy,
-  IconEye,
   IconDots,
   IconWorld,
   IconLock,
@@ -34,7 +33,6 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import {
-  answerIdPattern,
   duplicateQuestion,
   listCategories,
   listQuestions,
@@ -46,6 +44,7 @@ import {
 } from "../api/questions";
 import { NewQuestion } from "../modals/NewQuestion";
 import { EditQuestion } from "../modals/EditQuestion";
+import { ViewQuestion } from "../modals/ViewQuestion";
 import type { QuestionFormProps } from "../modals/QuestionForm";
 import { ImportQuestion } from "../modals/ImportQuestion";
 import classes from "./questions.module.css";
@@ -62,6 +61,7 @@ type QuestionPage = {
 
 export function QuestionBank() {
   const [search, setSearch] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const [limit, setLimit] = useState(25);
   const [difficultyOrder, setDifficultyOrder] = useState<"asc" | "desc" | null>(
     null,
@@ -295,43 +295,11 @@ export function QuestionBank() {
       title: "Question details",
       size: "lg",
       children: (
-        <Stack>
-          <Text fw={600}>{question.text}</Text>
-          <Text size="sm" c="dimmed">
-            {topic(question)} · {question.public ? "Public" : "Private"}
-          </Text>
-          <Text size="sm">
-            Difficulty: {difficultyLabels[question.internalDifficulty]}
-          </Text>
-          <Title order={3} size="h5">
-            Answers
-          </Title>
-          {question.answer_parts.map((part, index) => (
-            <Text key={part.id}>
-              {index + 1}. {part.text}
-            </Text>
-          ))}
-          <Title order={3} size="h5">
-            Answer logic
-          </Title>
-          <Text>
-            {question.answerEvaluationExpression.replace(
-              answerIdPattern,
-              (id) => {
-                const index = question.answer_parts.findIndex(
-                  (part) => part.id.toLowerCase() === id.toLowerCase(),
-                );
-                return index < 0 ? "Missing answer" : `Answer ${index + 1}`;
-              },
-            ) || "No answer logic"}
-          </Text>
-          <Title order={3} size="h5">
-            Notes
-          </Title>
-          <Text style={{ whiteSpace: "pre-wrap" }}>
-            {question.internalNotes || "No notes"}
-          </Text>
-        </Stack>
+        <ViewQuestion
+          key={crypto.randomUUID()}
+          question={question}
+          categoryName={topic(question)}
+        />
       ),
     });
   }
@@ -420,6 +388,7 @@ export function QuestionBank() {
         <Stack gap="md">
           <Group align="flex-end">
             <TextInput
+              ref={searchInput}
               label="Search questions"
               placeholder="Search the question bank…"
               leftSection={<IconSearch size={16} aria-hidden="true" />}
@@ -504,7 +473,22 @@ export function QuestionBank() {
               </Table.Thead>
               <Table.Tbody>
                 {rows.map((question) => (
-                  <Table.Tr key={question.id} className={classes.questionRow}>
+                  <Table.Tr
+                    key={question.id}
+                    className={classes.questionRow}
+                    tabIndex={0}
+                    aria-haspopup="dialog"
+                    onClick={() => openDetails(question)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.target === event.currentTarget &&
+                        (event.key === "Enter" || event.key === " ")
+                      ) {
+                        event.preventDefault();
+                        openDetails(question);
+                      }
+                    }}
+                  >
                     <Table.Td>
                       <Tooltip label={question.public ? "Public" : "Private"}>
                         <span
@@ -539,9 +523,28 @@ export function QuestionBank() {
                       </Text>
                     </Table.Td>
                     <Table.Td>
-                      <Text size="sm" truncate="end" title={topic(question)}>
-                        {topic(question)}
-                      </Text>
+                      {question.categoryId &&
+                      categoryNames.has(question.categoryId) ? (
+                        <UnstyledButton
+                          className={classes.categoryButton}
+                          title={topic(question)}
+                          aria-label={`Search questions for ${topic(question)}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setSearch(topic(question));
+                            setCursors([undefined]);
+                            searchInput.current?.focus();
+                          }}
+                        >
+                          <Text span size="sm" truncate="end" display="block">
+                            {topic(question)}
+                          </Text>
+                        </UnstyledButton>
+                      ) : (
+                        <Text size="sm" truncate="end" title={topic(question)}>
+                          {topic(question)}
+                        </Text>
+                      )}
                     </Table.Td>
                     <Table.Td>
                       <Tooltip
@@ -561,7 +564,7 @@ export function QuestionBank() {
                         />
                       </Tooltip>
                     </Table.Td>
-                    <Table.Td>
+                    <Table.Td onClick={(event) => event.stopPropagation()}>
                       <Group justify="flex-end" gap="xs" wrap="nowrap">
                         <Menu position="bottom-end" withinPortal>
                           <Menu.Target>
@@ -577,14 +580,6 @@ export function QuestionBank() {
                             </ActionIcon>
                           </Menu.Target>
                           <Menu.Dropdown>
-                            <Menu.Item
-                              leftSection={
-                                <IconEye size={16} aria-hidden="true" />
-                              }
-                              onClick={() => openDetails(question)}
-                            >
-                              View
-                            </Menu.Item>
                             <Menu.Item
                               leftSection={
                                 <IconCopy size={16} aria-hidden="true" />
