@@ -3,10 +3,15 @@ import {
   Button,
   Divider,
   Fieldset,
+  Grid,
   Group,
   Input,
+  Rating,
   Select,
+  SimpleGrid,
+  Slider,
   Stack,
+  Text,
   Textarea,
   TextInput,
 } from "@mantine/core";
@@ -16,12 +21,17 @@ import {
   type AnswerPart,
   type AnswerToken,
 } from "../components/AnswerLogicEditor/AnswerLogicEditor";
-import type {
-  Category,
-  QuestionInput,
-  QuestionFieldNotes,
+import {
+  questionLevels,
+  type Category,
+  type QuestionInput,
+  type QuestionFieldNotes,
 } from "../api/questions";
 import { notifications } from "@mantine/notifications";
+
+const difficultyLabels = ["Low", "Medium", "Hard"];
+// The shared API enum calls the highest risk level "hard".
+const riskLabels = ["Low", "Medium", "High"];
 
 function partLabel(index: number): string {
   let letters = "";
@@ -147,7 +157,8 @@ export function NewQuestion({
   const [isPublic, setIsPublic] = useState(initialValues?.public ?? false);
   const suggestedCategory = initialNewCategory?.trim() || null;
   const existingSuggestion = categories.find(
-    ({ name }) => name.trim().toLowerCase() === suggestedCategory?.toLowerCase(),
+    ({ name }) =>
+      name.trim().toLowerCase() === suggestedCategory?.toLowerCase(),
   );
   const [categoryId, setCategoryId] = useState<string | null>(
     initialValues?.categoryId ?? existingSuggestion?.id ?? null,
@@ -171,6 +182,11 @@ export function NewQuestion({
   const [internalNotes, setInternalNotes] = useState(
     initialValues?.internalNotes ?? "",
   );
+  const [internalDifficulty, setInternalDifficulty] = useState(
+    initialValues?.internalDifficulty ?? "low",
+  );
+  const [internalDevelopingStoryRisk, setInternalDevelopingStoryRisk] =
+    useState(initialValues?.internalDevelopingStoryRisk ?? "low");
   const [parts, setParts] = useState<AnswerPart[]>(() => [
     ...(initialValues?.answer_parts.map(({ id, text }) => ({ id, text })) ??
       []),
@@ -218,7 +234,8 @@ export function NewQuestion({
             const category =
               categoryOptions.find(
                 ({ name }) =>
-                  name.trim().toLowerCase() === pendingCategoryName.toLowerCase(),
+                  name.trim().toLowerCase() ===
+                  pendingCategoryName.toLowerCase(),
               ) ?? (await onCreateCategory(pendingCategoryName));
             savedCategoryId = category.id;
             setCategoryOptions((current) =>
@@ -244,6 +261,8 @@ export function NewQuestion({
               )
               .join(" "),
             internalNotes: internalNotes.trim() || null,
+            internalDifficulty,
+            internalDevelopingStoryRisk,
           });
         } catch (error) {
           notifications.show({
@@ -428,6 +447,84 @@ export function NewQuestion({
             searchable
             clearable
           />
+          <Grid>
+            <Grid.Col span={4}>
+              <Input.Wrapper
+                id={`${id}-difficulty`}
+                label="Difficulty"
+                labelElement="div"
+                error={fieldNotes.internalDifficulty}
+              >
+                <Group gap="sm" mt="xs">
+                  <Rating
+                    id={`${id}-difficulty`}
+                    count={3}
+                    fractions={1}
+                    size={"lg"}
+                    value={questionLevels.indexOf(internalDifficulty) + 1}
+                    allowClear={false}
+                    readOnly={busy}
+                    role="radiogroup"
+                    aria-labelledby={`${id}-difficulty-label`}
+                    aria-describedby={
+                      fieldNotes.internalDifficulty
+                        ? `${id}-difficulty-error`
+                        : undefined
+                    }
+                    getSymbolLabel={(value) =>
+                      `${Math.max(1, value)} star${value > 1 ? "s" : ""}: ${difficultyLabels[Math.max(0, value - 1)]}`
+                    }
+                    onChange={(value) => {
+                      if (!pending.current)
+                        setInternalDifficulty(
+                          questionLevels[Math.max(1, value) - 1],
+                        );
+                    }}
+                  />
+                  <Text size="sm" c="dimmed">
+                    {
+                      difficultyLabels[
+                        questionLevels.indexOf(internalDifficulty)
+                      ]
+                    }
+                  </Text>
+                </Group>
+              </Input.Wrapper>
+            </Grid.Col>
+            <Grid.Col span={8}>
+              <Input.Wrapper
+                id={`${id}-story-risk`}
+                label={`"Developing Story" Risk`}
+                labelElement="div"
+                error={fieldNotes.internalDevelopingStoryRisk}
+              >
+                <Slider
+                  min={0}
+                  max={2}
+                  step={1}
+                  restrictToMarks
+                  marks={riskLabels.map((label, value) => ({ value, label }))}
+                  value={questionLevels.indexOf(internalDevelopingStoryRisk)}
+                  label={(value) => riskLabels[value]}
+                  thumbLabel="Developing story risk"
+                  thumbValueText={(value) => riskLabels[value]}
+                  thumbProps={{
+                    "aria-describedby": fieldNotes.internalDevelopingStoryRisk
+                      ? `${id}-story-risk-error`
+                      : undefined,
+                  }}
+                  disabled={busy}
+                  mt="md"
+                  mb="xl"
+                  mx="sm"
+                  onChange={(value) => {
+                    if (!pending.current)
+                      setInternalDevelopingStoryRisk(questionLevels[value]);
+                  }}
+                />
+              </Input.Wrapper>
+            </Grid.Col>
+          </Grid>
           <Textarea
             label="Notes"
             autosize

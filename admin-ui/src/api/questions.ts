@@ -1,5 +1,7 @@
 import { apiFetch } from "../auth/api";
 
+export const questionLevels = ["low", "medium", "hard"] as const;
+
 export type QuestionInput = {
   text: string;
   answer_parts: { id: string; text: string }[];
@@ -7,6 +9,8 @@ export type QuestionInput = {
   public: boolean;
   categoryId: string | null;
   internalNotes: string | null;
+  internalDifficulty: (typeof questionLevels)[number];
+  internalDevelopingStoryRisk: (typeof questionLevels)[number];
 };
 
 export type QuestionFieldNotes = Partial<Record<keyof QuestionInput, string>>;
@@ -107,6 +111,8 @@ export function duplicateQuestion(question: Question): QuestionInput {
     public: false,
     categoryId: question.categoryId,
     internalNotes: question.internalNotes,
+    internalDifficulty: question.internalDifficulty,
+    internalDevelopingStoryRisk: question.internalDevelopingStoryRisk,
     answer_parts: question.answer_parts.map(({ id, text }) => ({
       id: ids.get(id.toLowerCase())!,
       text,
@@ -129,6 +135,8 @@ export function importedQuestionInput(draft: ImportedQuestion): QuestionInput {
     public: draft.public.value,
     categoryId: draft.categoryId.value,
     internalNotes: draft.internalNotes.value,
+    internalDifficulty: "low",
+    internalDevelopingStoryRisk: "low",
     answer_parts: parts.map(({ uuid, text }) => ({ id: uuid, text })),
     // ANY's first argument is a count; all other integers are answer references.
     answerEvaluationExpression: draft.answerEvaluationExpression.value.replace(
