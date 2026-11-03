@@ -14,6 +14,7 @@ import {
   parseUpdate,
   parseDelete,
   parseQuery,
+  parseSearchQuery,
 } from "./questions.validation.js";
 
 /**
@@ -22,10 +23,12 @@ import {
  *
  * All CRUD responses include each question's embedded answer_parts.
  * All routes use bearer authentication without additional role/ownership restrictions.
- * Successful bodies are always arrays;
+ * CRUD success bodies are arrays; search returns rows and pagination metadata;
  * errors use Nest's standard error object. Mutations have no question-count limit.
  * Insert batches of 500 and sequential update/delete operations share one transaction:
- * any failure rolls back the entire request. Large ID filters use one JSON parameter;
+ * any database/validation failure rolls back the entire request. Meilisearch synchronization
+ * runs after commit; indexing failures are logged and do not fail successful mutations.
+ * Large ID filters use one JSON parameter;
  * updates lock selected rows before validating; deletes use set-based SQL. Filters see preceding changes.
  * Mutation response order is unspecified; updates return each affected row once in its
  * final state, and deletes return each deleted row once. Empty request arrays are no-ops.
@@ -249,6 +252,63 @@ import {
 @Controller("questions")
 export class QuestionsController {
   constructor(private readonly questions: QuestionsService) {}
+
+  /**
+   * @openapi
+   * /questions/search:
+   *   get:
+   *     tags: [Questions]
+   *     summary: Search question text, answers, and metadata
+   *     description: >-
+   *       Searches indexed public and private questions and assigned category metadata.
+   *       Question and category internal notes are excluded from the index and matching.
+   *       Results use Meilisearch relevance order and current
+   *       database question rows. Missing or blank q browses indexed questions. Deleted
+   *       database rows are omitted without filling the page; totals are index estimates.
+   *       Only future mutations are synchronized; existing questions are not backfilled.
+   *       Failed synchronization can leave stale results. Offset pagination traverses live
+   *       index data and is subject to Meilisearch's configured result-window limit.
+   *       Unknown parameters and invalid pagination values return 400.
+   *     security:
+   *       - bearerAuth: []
+   *     parameters:
+   *       - in: query
+   *         name: q
+   *         schema: { type: string, default: '' }
+   *       - in: query
+   *         name: limit
+   *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+   *       - in: query
+   *         name: offset
+   *         schema: { type: integer, minimum: 0, maximum: 9007199254740991, default: 0 }
+   *     responses:
+   *       '200':
+   *         description: Relevance-ranked questions and index pagination metadata.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [rows, query, limit, offset, estimatedTotalHits]
+   *               properties:
+   *                 rows:
+   *                   type: array
+   *                   items:
+   *                     $ref: '#/components/schemas/Question'
+   *                 query: { type: string }
+   *                 limit: { type: integer }
+   *                 offset: { type: integer }
+   *                 estimatedTotalHits: { type: integer }
+   *       '400':
+   *         $ref: '#/components/responses/QuestionBadRequest'
+   *       '401':
+   *         $ref: '#/components/responses/QuestionUnauthorized'
+   *       '503':
+   *         description: Question search is unavailable.
+   */
+  @Get("search")
+  search(@Query() query: unknown) {
+    return this.questions.search(parseSearchQuery(query));
+  }
 
   /**
    * @openapi

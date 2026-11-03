@@ -106,6 +106,48 @@ pnpm --filter api migrate
 Migration files live in `api/migrations`. The initial migration creates the schema
 in an empty database; an existing schema needs to be baselined before using it.
 
+# Meilisearch
+
+Set `MEILISEARCH_URL` to an HTTP(S) URL. Set `MEILISEARCH_KEY` when the instance
+requires authentication; keep this server-side key out of browser configuration.
+The API needs permissions for index creation, settings, document reads/writes,
+search, and task reads. For the unsecured local instance:
+
+```sh
+docker compose up -d postgres meilisearch
+```
+
+Startup checks Meilisearch health, creates the `questions` index if absent, verifies
+its primary key is `id`, and configures searchable attributes. An existing index
+without a primary key is assigned `id`. Initialization failures prevent startup.
+HTTP requests time out after 5 seconds; task completion waits time out after 10
+seconds. No other indexes are created.
+
+After question transactions commit, the API reloads affected rows with their
+assigned categories, replaces their flattened documents, and removes deleted
+questions. Category edits refresh referencing questions. Answer text, category
+metadata, and private questions are included. Question and category internal notes
+are excluded from indexed documents and searchable attributes. On restart, updated
+search settings prevent matching notes in older documents; subsequent synchronization
+replaces those documents without the notes fields. Database-backed response rows
+still include question notes. Category ancestors and match/round history are not
+included. Search requires the same bearer
+authentication as the rest of the API; see controller comments for the contract.
+The existing question-list endpoint and admin UI remain unchanged.
+
+Synchronization is serialized within each API process and uses batches of 500.
+Mutations wait for synchronization, but failed submissions, failed/canceled tasks,
+and timeouts are logged with affected IDs and available task IDs without failing
+the committed database mutation. There is no cross-process coordination, durable
+queue, automatic retry, startup backfill, or rebuild command. Existing questions
+become searchable only after a question or relevant category mutation. Failed
+synchronization may remain stale until another relevant mutation succeeds.
+
+Search hydrates current database rows in index relevance order. Deleted rows are
+omitted, so a page may be shorter than requested; totals are index estimates and
+Meilisearch's configured result-window limit still applies. Search outages return
+503, while ordinary database-backed listing remains available after startup.
+
 # OpenAI
 
 Set `OPENAI_API_KEY` in the API environment. The server requires a nonempty key

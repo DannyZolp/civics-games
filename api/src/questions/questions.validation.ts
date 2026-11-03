@@ -159,6 +159,28 @@ export type QuestionQuery = Omit<z.output<typeof querySchema>, "filter"> & {
   filter: QuestionFilter;
 };
 
+const searchQuerySchema = z.strictObject({
+  q: z.string().trim().default(""),
+  limit: z
+    .string()
+    .regex(/^[1-9]\d*$/, "limit must be a positive integer")
+    .transform(Number)
+    .pipe(z.number().int().min(1).max(100))
+    .default(20),
+  offset: z
+    .string()
+    .regex(/^(0|[1-9]\d*)$/, "offset must be a nonnegative integer")
+    .transform(Number)
+    .pipe(z.number().int().min(0).max(Number.MAX_SAFE_INTEGER))
+    .default(0),
+});
+
+export type QuestionSearchQuery = z.output<typeof searchQuerySchema>;
+
+export function parseSearchQuery(value: unknown): QuestionSearchQuery {
+  return parseSchema(searchQuerySchema, value);
+}
+
 export function parseCreate(value: unknown): NewQuestion[] {
   const questions = parseSchema(z.array(createSchema), value);
   for (const question of questions) {

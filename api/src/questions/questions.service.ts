@@ -8,6 +8,7 @@ import {
   gt,
   gte,
   ilike,
+  inArray,
   isNull,
   lt,
   lte,
@@ -17,6 +18,7 @@ import {
 } from "drizzle-orm";
 import { DatabaseService } from "../database/database.service.js";
 import { constraintCode } from "../database/database.utils.js";
+import { QuestionSearchService } from "./question-search.service.js";
 import {
   validateAnswerParts,
   type QuestionUpdateOperation,
@@ -24,6 +26,7 @@ import {
   type NewQuestion,
   type QuestionFilter,
   type QuestionQuery,
+  type QuestionSearchQuery,
 } from "./questions.validation.js";
 
 type Question = typeof question.$inferSelect;
@@ -90,7 +93,29 @@ function predicate(filter: QuestionFilter): SQL | undefined {
 
 @Injectable()
 export class QuestionsService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly questionSearch: QuestionSearchService,
+  ) {}
+
+  async search(query: QuestionSearchQuery) {
+    const { ids, ...pagination } = await this.questionSearch.search(query);
+    const rows =
+      ids.length === 0
+        ? []
+        : await this.database.db
+            .select()
+            .from(question)
+            .where(inArray(question.id, ids));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return {
+      rows: ids.flatMap((id) => {
+        const row = byId.get(id);
+        return row ? [response(row)] : [];
+      }),
+      ...pagination,
+    };
+  }
 
   async find({ filter, limit, after, sortBy, sortOrder }: QuestionQuery) {
     const column = question[sortBy];
@@ -234,9 +259,12 @@ export class QuestionsService {
     );
   }
 
-  private async mutate<T>(action: () => Promise<T>): Promise<T> {
+  private async mutate<T extends { id: string }[]>(
+    action: () => Promise<T>,
+  ): Promise<T> {
+    let rows: T;
     try {
-      return await action();
+      rows = await action();
     } catch (error) {
       if (constraintCode(error)?.startsWith("23"))
         throw new ConflictException(
@@ -244,5 +272,8 @@ export class QuestionsService {
         );
       throw error;
     }
+    // action resolves only after the database transaction commits.
+    await this.questionSearch.reconcile(rows.map((row) => row.id));
+    return rows;
   }
 }

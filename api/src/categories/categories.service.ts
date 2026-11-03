@@ -3,6 +3,7 @@ import { category } from "database";
 import { and, asc, gt, gte, ilike, lte, sql, type SQL } from "drizzle-orm";
 import { DatabaseService } from "../database/database.service.js";
 import { constraintCode } from "../database/database.utils.js";
+import { QuestionSearchService } from "../questions/question-search.service.js";
 import {
   type CategoryUpdateOperation,
   type CategoryDeleteOperation,
@@ -41,7 +42,10 @@ function predicate(filter: CategoryFilter): SQL | undefined {
 
 @Injectable()
 export class CategoriesService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly questionSearch: QuestionSearchService,
+  ) {}
 
   async find(filter: CategoryFilter, limit: number, after?: string) {
     const rows = await this.database.db
@@ -83,7 +87,7 @@ export class CategoriesService {
 
   async update(operations: CategoryUpdateOperation[]) {
     if (operations.length === 0) return [];
-    return this.mutate(async () =>
+    const rows = await this.mutate(async () =>
       this.database.db.transaction(async (tx) => {
         const affected = new Map<string, Category>();
         for (const operation of operations) {
@@ -97,6 +101,8 @@ export class CategoriesService {
         return [...affected.values()];
       }),
     );
+    await this.questionSearch.reconcileCategories(rows.map((row) => row.id));
+    return rows;
   }
 
   async delete(operations: CategoryDeleteOperation[]) {
