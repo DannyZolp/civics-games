@@ -55,10 +55,15 @@ export async function listQuestions(
   limit: number,
   after: string | undefined,
   signal: AbortSignal,
+  difficultyOrder: "asc" | "desc" | null = null,
 ) {
   const query = new URLSearchParams({ limit: String(limit) });
   if (search) query.set("filter", JSON.stringify({ textContains: search }));
   if (after) query.set("after", after);
+  if (difficultyOrder) {
+    query.set("sortBy", "internalDifficulty");
+    query.set("sortOrder", difficultyOrder);
+  }
   const response = await request(`/questions?${query}`, { signal });
   return {
     rows: (await response.json()) as Question[],

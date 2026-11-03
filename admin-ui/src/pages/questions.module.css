@@ -1,3 +1,21 @@
+.questionRow > td {
+  white-space: nowrap;
+}
+
+.questionText {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  font-size: inherit;
+  font-weight: inherit;
+  white-space: nowrap;
+}
+
 .questionActions {
   opacity: 0;
 }

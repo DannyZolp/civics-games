@@ -10,6 +10,7 @@ import {
   Menu,
   Pagination,
   Paper,
+  Rating,
   Select,
   Stack,
   Table,
@@ -17,8 +18,12 @@ import {
   TextInput,
   Title,
   Tooltip,
+  UnstyledButton,
 } from "@mantine/core";
 import {
+  IconArrowDown,
+  IconArrowUp,
+  IconArrowsSort,
   IconCopy,
   IconEye,
   IconDots,
@@ -33,6 +38,7 @@ import {
   duplicateQuestion,
   listCategories,
   listQuestions,
+  questionLevels,
   writeJson,
   type Category,
   type Question,
@@ -43,6 +49,7 @@ import { ImportQuestion } from "../modals/ImportQuestion";
 import classes from "./questions.module.css";
 
 const modalId = "question-bank";
+const difficultyLabels = { low: "Low", medium: "Medium", hard: "Hard" };
 
 type QuestionPage = {
   key: string;
@@ -54,6 +61,9 @@ type QuestionPage = {
 export function QuestionBank() {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(25);
+  const [difficultyOrder, setDifficultyOrder] = useState<"asc" | "desc" | null>(
+    null,
+  );
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const [result, setResult] = useState<QuestionPage | null>(null);
   const [categories, setCategories] = useState<Category[] | null>(null);
@@ -62,7 +72,7 @@ export function QuestionBank() {
   const mounted = useRef(false);
   const term = search.trim();
   const after = cursors.at(-1);
-  const requestKey = JSON.stringify([term, limit, after]);
+  const requestKey = JSON.stringify([term, limit, after, difficultyOrder]);
   const loading = result?.key !== requestKey;
   const rows = loading ? [] : result.rows;
   const error = loading ? null : result.error;
@@ -76,7 +86,13 @@ export function QuestionBank() {
     questionRequest.current = controller;
     setResult(null);
     try {
-      const page = await listQuestions(term, limit, after, controller.signal);
+      const page = await listQuestions(
+        term,
+        limit,
+        after,
+        controller.signal,
+        difficultyOrder,
+      );
       if (!controller.signal.aborted) setResult({ key: requestKey, ...page });
     } catch (error) {
       if (!controller.signal.aborted)
@@ -90,7 +106,7 @@ export function QuestionBank() {
               : "Unable to load questions.",
         });
     }
-  }, [term, limit, after, requestKey]);
+  }, [term, limit, after, difficultyOrder, requestKey]);
 
   const loadCategories = useCallback(async function load() {
     categoryRequest.current?.abort();
@@ -269,6 +285,9 @@ export function QuestionBank() {
           <Text size="sm" c="dimmed">
             {topic(question)} · {question.public ? "Public" : "Private"}
           </Text>
+          <Text size="sm">
+            Difficulty: {difficultyLabels[question.internalDifficulty]}
+          </Text>
           <Title order={3} size="h5">
             Answers
           </Title>
@@ -416,17 +435,58 @@ export function QuestionBank() {
             >
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th scope="col" w="4%" aria-label="Visibility" />
+                  <Table.Th scope="col" w={36} aria-label="Visibility" />
                   <Table.Th scope="col" w="35%">
                     Question
                   </Table.Th>
                   <Table.Th scope="col" w="30%">
                     Answer
                   </Table.Th>
-                  <Table.Th scope="col" w="16%">
+                  <Table.Th scope="col">
                     Topic
                   </Table.Th>
-                  <Table.Th scope="col" w="5%" aria-label="Actions" />
+                  <Table.Th
+                    scope="col"
+                    w={120}
+                    aria-sort={
+                      difficultyOrder === "asc"
+                        ? "ascending"
+                        : difficultyOrder === "desc"
+                          ? "descending"
+                          : "none"
+                    }
+                  >
+                    <UnstyledButton
+                      className={classes.sortButton}
+                      aria-label={
+                        difficultyOrder === null
+                          ? "Sort by difficulty, low to hard"
+                          : difficultyOrder === "asc"
+                            ? "Sort by difficulty, hard to low"
+                            : "Clear difficulty sorting"
+                      }
+                      onClick={() => {
+                        setDifficultyOrder((current) =>
+                          current === null
+                            ? "asc"
+                            : current === "asc"
+                              ? "desc"
+                              : null,
+                        );
+                        setCursors([undefined]);
+                      }}
+                    >
+                      Difficulty
+                      {difficultyOrder === "asc" ? (
+                        <IconArrowUp size={14} aria-hidden="true" />
+                      ) : difficultyOrder === "desc" ? (
+                        <IconArrowDown size={14} aria-hidden="true" />
+                      ) : (
+                        <IconArrowsSort size={14} aria-hidden="true" />
+                      )}
+                    </UnstyledButton>
+                  </Table.Th>
+                  <Table.Th scope="col" w={40} aria-label="Actions" />
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -454,19 +514,37 @@ export function QuestionBank() {
                       </Tooltip>
                     </Table.Td>
                     <Table.Td>
-                      <Text size="sm" fw={500}>
+                      <Text size="sm" fw={500} className={classes.questionText}>
                         {question.text}
                       </Text>
                     </Table.Td>
                     <Table.Td>
-                      <Text size="sm">
+                      <Text size="sm" truncate="end">
                         {question.answer_parts
                           .map((part) => part.text)
                           .join("; ") || "No answers"}
                       </Text>
                     </Table.Td>
                     <Table.Td>
-                      <Text size="sm">{topic(question)}</Text>
+                      <Text size="sm" truncate="end" title={topic(question)}>
+                        {topic(question)}
+                      </Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Tooltip
+                        label={difficultyLabels[question.internalDifficulty]}
+                      >
+                        <Rating
+                          count={3}
+                          size="xs"
+                          value={
+                            questionLevels.indexOf(question.internalDifficulty) + 1
+                          }
+                          readOnly
+                          role="img"
+                          aria-label={`Difficulty: ${difficultyLabels[question.internalDifficulty]}`}
+                        />
+                      </Tooltip>
                     </Table.Td>
                     <Table.Td>
                       <Group justify="flex-end" gap="xs" wrap="nowrap">
@@ -539,7 +617,7 @@ export function QuestionBank() {
                 ))}
                 {(loading || (!error && !rows.length)) && (
                   <Table.Tr>
-                    <Table.Td colSpan={5}>
+                    <Table.Td colSpan={6}>
                       <Stack align="center" gap="xs" py="xl" role="status">
                         {loading ? (
                           <>
