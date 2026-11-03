@@ -8,7 +8,6 @@ import {
   Input,
   Rating,
   Select,
-  SimpleGrid,
   Slider,
   Stack,
   Text,

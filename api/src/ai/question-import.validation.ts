@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { question } from "database";
 import { parseSchema } from "../common/parsing.js";
 
 const annotated = <T extends z.ZodType>(value: T) =>
@@ -14,6 +15,10 @@ export const importedQuestionSchema = z.strictObject({
   ),
   answerEvaluationExpression: annotated(z.string()),
   internalNotes: annotated(z.string().nullable()),
+  internalDifficulty: annotated(z.enum(question.internalDifficulty.enumValues)),
+  internalDevelopingStoryRisk: annotated(
+    z.enum(question.internalDevelopingStoryRisk.enumValues),
+  ),
 });
 export type ImportedQuestion = z.infer<typeof importedQuestionSchema>;
 

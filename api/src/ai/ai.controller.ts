@@ -29,6 +29,12 @@ export class AiController {
    *       becomes an empty string, missing answers an empty array, and absent nullable
    *       values null. Visibility defaults to false with a note. Notes are empty when
    *       no issue exists. Generated question IDs and timestamps are omitted.
+   *       Difficulty and developing story risk are required annotated enum values
+   *       (low, medium, hard). Explicit source ratings are preserved when clear;
+   *       otherwise the model estimates difficulty from required knowledge/reasoning
+   *       and story risk from how likely the answer is to change. For story risk,
+   *       hard means high risk. Insufficient source content yields a provisional
+   *       medium rating with a review note. Ratings do not verify current events.
    *       Answer IDs are sequential integers starting at 1. Expressions support AND,
    *       OR, parentheses, and ANY(count, id, ...), with AND taking precedence over OR.
    *       Semantic problems remain in the draft with notes. Before final creation,
@@ -59,7 +65,7 @@ export class AiController {
    *             schema:
    *               type: object
    *               additionalProperties: false
-   *               required: [text, public, categoryId, newCategory, answerParts, answerEvaluationExpression, internalNotes]
+   *               required: [text, public, categoryId, newCategory, answerParts, answerEvaluationExpression, internalNotes, internalDifficulty, internalDevelopingStoryRisk]
    *               properties:
    *                 text:
    *                   $ref: '#/components/schemas/QuestionImportString'
@@ -117,6 +123,10 @@ export class AiController {
    *                       nullable: true
    *                     notes:
    *                       type: string
+   *                 internalDifficulty:
+   *                   $ref: '#/components/schemas/QuestionImportLevel'
+   *                 internalDevelopingStoryRisk:
+   *                   $ref: '#/components/schemas/QuestionImportLevel'
    *             example:
    *               text: { value: 'Name any two branches of government.', notes: '' }
    *               public: { value: false, notes: 'Visibility unspecified; defaulted to private.' }
@@ -130,6 +140,8 @@ export class AiController {
    *                 notes: ''
    *               answerEvaluationExpression: { value: 'ANY(2, 1, 2, 3)', notes: '' }
    *               internalNotes: { value: null, notes: '' }
+   *               internalDifficulty: { value: low, notes: '' }
+   *               internalDevelopingStoryRisk: { value: low, notes: '' }
    *       '400':
    *         description: Invalid JSON, blank or missing Markdown, or unknown request properties.
    *       '401':
@@ -144,6 +156,16 @@ export class AiController {
    *         description: Upstream request timed out.
    * components:
    *   schemas:
+   *     QuestionImportLevel:
+   *       type: object
+   *       additionalProperties: false
+   *       required: [value, notes]
+   *       properties:
+   *         value:
+   *           type: string
+   *           enum: [low, medium, hard]
+   *         notes:
+   *           type: string
    *     QuestionImportString:
    *       type: object
    *       additionalProperties: false

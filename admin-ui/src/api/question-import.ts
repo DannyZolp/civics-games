@@ -67,6 +67,9 @@ export async function prepareQuestion(
       answerEvaluationExpression:
         draft.answerEvaluationExpression.notes.trim() || undefined,
       internalNotes: draft.internalNotes.notes.trim() || undefined,
+      internalDifficulty: draft.internalDifficulty.notes.trim() || undefined,
+      internalDevelopingStoryRisk:
+        draft.internalDevelopingStoryRisk.notes.trim() || undefined,
     },
   };
 }

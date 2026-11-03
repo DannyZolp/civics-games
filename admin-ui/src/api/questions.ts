@@ -32,6 +32,8 @@ export type ImportedQuestion = {
   answerParts: Annotated<{ id: number; text: string }[]>;
   answerEvaluationExpression: Annotated<string>;
   internalNotes: Annotated<string | null>;
+  internalDifficulty: Annotated<QuestionInput["internalDifficulty"]>;
+  internalDevelopingStoryRisk: Annotated<QuestionInput["internalDevelopingStoryRisk"]>;
 };
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
@@ -135,8 +137,8 @@ export function importedQuestionInput(draft: ImportedQuestion): QuestionInput {
     public: draft.public.value,
     categoryId: draft.categoryId.value,
     internalNotes: draft.internalNotes.value,
-    internalDifficulty: "low",
-    internalDevelopingStoryRisk: "low",
+    internalDifficulty: draft.internalDifficulty.value,
+    internalDevelopingStoryRisk: draft.internalDevelopingStoryRisk.value,
     answer_parts: parts.map(({ uuid, text }) => ({ id: uuid, text })),
     // ANY's first argument is a count; all other integers are answer references.
     answerEvaluationExpression: draft.answerEvaluationExpression.value.replace(
