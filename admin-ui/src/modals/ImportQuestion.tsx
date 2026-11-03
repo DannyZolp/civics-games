@@ -74,7 +74,16 @@ export function ImportQuestion({
     if (!rows?.length || !rows[0]) return;
     setSources(rows);
     setProgress({ index: 0, skipped: 0 });
-    queue.current = new QuestionImportQueue(rows, prepareQuestion, setProgress);
+    queue.current = new QuestionImportQueue(rows, prepareQuestion, (progress) => {
+      const category = progress.result?.draft?.category;
+      if (category)
+        setCategoryOptions((current) =>
+          current.some(({ id }) => id === category.id)
+            ? current
+            : [...current, category],
+        );
+      setProgress(progress);
+    });
     queue.current.start();
   }
 

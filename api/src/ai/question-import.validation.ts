@@ -16,6 +16,12 @@ export const importedQuestionSchema = z.strictObject({
 });
 export type ImportedQuestion = z.infer<typeof importedQuestionSchema>;
 
+export const questionImportModelSchema = importedQuestionSchema.extend({
+  newCategory: z
+    .strictObject({ name: z.string(), description: z.string().nullable() })
+    .nullable(),
+});
+
 const requestSchema = z.strictObject({
   markdown: z
     .string()

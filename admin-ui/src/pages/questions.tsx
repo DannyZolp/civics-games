@@ -228,6 +228,7 @@ export function QuestionBank() {
       size: "lg",
       closeOnClickOutside: false,
       onClose: () => {
+        if (mounted.current) void loadCategories();
         if (!imported) return;
         notifications.show({
           color: "teal",
