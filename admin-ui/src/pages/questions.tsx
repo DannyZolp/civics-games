@@ -256,6 +256,13 @@ export function QuestionBank() {
       children: (
         <ImportQuestion
           key={crypto.randomUUID()}
+          onTextInputOpenChange={(opened) =>
+            modals.updateModal({
+              modalId,
+              trapFocus: !opened,
+              closeOnEscape: !opened,
+            })
+          }
           categories={categories ?? []}
           onCreateCategory={createCategory}
           onSaved={() => {

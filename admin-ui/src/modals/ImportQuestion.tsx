@@ -2,14 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
-  FileInput,
+  FileButton,
+  getDefaultZIndex,
   Group,
   Loader,
+  Modal,
   Progress,
+  SimpleGrid,
   Stack,
   Text,
   Textarea,
 } from "@mantine/core";
+import { IconCloudUpload, IconFileText } from "@tabler/icons-react";
 import { notifications } from "@mantine/notifications";
 import { writeJson, type Category, type Question } from "../api/questions";
 import {
@@ -19,21 +23,25 @@ import {
   type ImportProgress,
 } from "../api/question-import";
 import { NewQuestion } from "./NewQuestion";
+import classes from "./ImportQuestion.module.css";
 
 export function ImportQuestion({
   categories,
   onCreateCategory,
   onSaved,
   onBusyChange,
+  onTextInputOpenChange,
   onCancel,
 }: {
   categories: Category[];
   onCreateCategory: (name: string) => Promise<Category>;
   onSaved: () => void;
   onBusyChange: (busy: boolean) => void;
+  onTextInputOpenChange: (opened: boolean) => void;
   onCancel: () => void;
 }) {
   const [markdown, setMarkdown] = useState("");
+  const [textInputOpened, setTextInputOpened] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [sources, setSources] = useState<string[] | null>(null);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
@@ -68,6 +76,11 @@ export function ImportQuestion({
     }
   }
 
+  function toggleTextInput(opened: boolean) {
+    setTextInputOpened(opened);
+    onTextInputOpenChange(opened);
+  }
+
   function start() {
     if (queue.current) return;
     const rows = file ? sources : [markdown.trim()];
@@ -91,18 +104,80 @@ export function ImportQuestion({
 
   return (
     <Stack>
-      {!progress && (
-        <FileInput
-          label="Upload a CSV of questions"
-          description="Use one question per row, with column headers in the first row."
-          placeholder="Choose a CSV file"
-          accept=".csv,text/csv"
-          value={file}
-          onChange={(file) => void selectFile(file)}
-          clearable
-          clearButtonProps={{ "aria-label": "Remove CSV file" }}
-        />
+      {!progress && !file && (
+        <SimpleGrid cols={{ base: 1, xs: 2 }}>
+          <Button
+            variant="light"
+            size="lg"
+            classNames={{ root: classes.choice, label: classes.choiceLabel }}
+            onClick={() => toggleTextInput(true)}
+          >
+            <Stack component="span" align="center" gap="sm">
+              <IconFileText size={40} />
+              <span>Input Question Text</span>
+            </Stack>
+          </Button>
+          <FileButton
+            accept=".csv,text/csv"
+            onChange={(file) => void selectFile(file)}
+          >
+            {(props) => (
+              <Button
+                {...props}
+                variant="light"
+                size="lg"
+                classNames={{ root: classes.choice, label: classes.choiceLabel }}
+              >
+                <Stack component="span" align="center" gap="sm">
+                  <IconCloudUpload size={40} />
+                  <span>Upload File</span>
+                </Stack>
+              </Button>
+            )}
+          </FileButton>
+        </SimpleGrid>
       )}
+      <Modal
+        opened={textInputOpened}
+        onClose={() => toggleTextInput(false)}
+        title="Input Question Text"
+        size="lg"
+        zIndex={getDefaultZIndex("modal") + 2}
+        closeOnClickOutside={false}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!markdown.trim()) return;
+            toggleTextInput(false);
+            start();
+          }}
+        >
+          <Stack>
+            <Text size="sm">
+              Enter one question and its answers. AI will prepare a draft for you
+              to review before saving.
+            </Text>
+            <Textarea
+              label="Source text or Markdown"
+              value={markdown}
+              onChange={(event) => setMarkdown(event.currentTarget.value)}
+              minRows={8}
+              autosize
+              required
+              data-autofocus
+            />
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => toggleTextInput(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!markdown.trim()}>
+                Prepare draft
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      </Modal>
       {file && (
         <Stack gap="xs">
           <Text size="sm">{file.name}</Text>
@@ -122,7 +197,7 @@ export function ImportQuestion({
           )}
         </Stack>
       )}
-      {!progress && (
+      {!progress && file && (
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -130,31 +205,12 @@ export function ImportQuestion({
           }}
         >
           <Stack>
-            {!file && (
-              <>
-                <Text size="sm">
-                  Or type one question and its answers below. AI will prepare a
-                  draft for you to review before saving.
-                </Text>
-                <Textarea
-                  label="Source text or Markdown"
-                  value={markdown}
-                  onChange={(event) => setMarkdown(event.currentTarget.value)}
-                  minRows={8}
-                  autosize
-                  required
-                />
-              </>
-            )}
             <Group justify="flex-end">
               <Button variant="default" onClick={onCancel}>
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                disabled={file ? !sources : !markdown.trim()}
-              >
-                {file ? "Start" : "Prepare draft"}
+              <Button type="submit" disabled={!sources}>
+                Start
               </Button>
             </Group>
           </Stack>
