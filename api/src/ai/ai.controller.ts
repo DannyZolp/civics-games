@@ -20,11 +20,11 @@ export class AiController {
    *     tags: [AI]
    *     summary: Extract one annotated question from Markdown for human review
    *     description: >-
-   *       Reuses an existing category when suitable, or creates a category from the
-   *       source topic and returns its ID. Category names are matched ignoring case
-   *       and surrounding spaces; concurrent imports reuse matching names.
-   *       Categories are saved during preparation, even if the draft is later skipped.
-   *       No question records are created. Extracts the first question,
+   *       Reads existing categories but never writes records. Returns an existing
+   *       categoryId when suitable, or a plain-text newCategory suggestion with a null
+   *       categoryId. The user can change or discard the suggestion; clients create
+   *       the category only when the user saves the question with it selected.
+   *       Both fields are null when the topic is unclear. Extracts the first question,
    *       preserving source content and adding brief field notes. Missing required text
    *       becomes an empty string, missing answers an empty array, and absent nullable
    *       values null. Visibility defaults to false with a note. Notes are empty when
@@ -53,13 +53,13 @@ export class AiController {
    *             markdown: 'Name any two branches of government. Answers: legislative, executive, judicial.'
    *     responses:
    *       '200':
-   *         description: Annotated question draft and resolved category; a category may have been created.
+   *         description: Annotated draft with an optional category name suggestion; no database records were created.
    *         content:
    *           application/json:
    *             schema:
    *               type: object
    *               additionalProperties: false
-   *               required: [text, public, categoryId, category, answerParts, answerEvaluationExpression, internalNotes]
+   *               required: [text, public, categoryId, newCategory, answerParts, answerEvaluationExpression, internalNotes]
    *               properties:
    *                 text:
    *                   $ref: '#/components/schemas/QuestionImportString'
@@ -83,18 +83,10 @@ export class AiController {
    *                       nullable: true
    *                     notes:
    *                       type: string
-   *                 category:
-   *                   type: object
+   *                 newCategory:
+   *                   type: string
    *                   nullable: true
-   *                   additionalProperties: false
-   *                   description: Resolved existing or newly created category for display, or null when unresolved.
-   *                   required: [id, name]
-   *                   properties:
-   *                     id:
-   *                       type: string
-   *                       format: uuid
-   *                     name:
-   *                       type: string
+   *                   description: Suggested category name for review, or null when an existing category fits or the topic is unclear.
    *                 answerParts:
    *                   type: object
    *                   additionalProperties: false
@@ -128,8 +120,8 @@ export class AiController {
    *             example:
    *               text: { value: 'Name any two branches of government.', notes: '' }
    *               public: { value: false, notes: 'Visibility unspecified; defaulted to private.' }
-   *               categoryId: { value: 'b568f167-2d3c-422f-b8f0-16e40aad0fd1', notes: 'New category for questions about government structure.' }
-   *               category: { id: 'b568f167-2d3c-422f-b8f0-16e40aad0fd1', name: 'Branches of government' }
+   *               categoryId: { value: null, notes: 'Suggested category for questions about government structure.' }
+   *               newCategory: 'Branches of government'
    *               answerParts:
    *                 value:
    *                   - { id: 1, text: legislative }

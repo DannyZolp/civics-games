@@ -121,6 +121,7 @@ function logicError(tokens: AnswerToken[], parts: AnswerPart[]): string | null {
 
 export function NewQuestion({
   initialValues,
+  initialNewCategory = null,
   fieldNotes = {},
   categories,
   onBusyChange,
@@ -131,6 +132,7 @@ export function NewQuestion({
   onSkip,
 }: {
   initialValues?: QuestionInput;
+  initialNewCategory?: string | null;
   fieldNotes?: QuestionFieldNotes;
   categories: Category[];
   onBusyChange: (busy: boolean) => void;
@@ -143,8 +145,15 @@ export function NewQuestion({
   const id = useId();
   const [text, setText] = useState(initialValues?.text ?? "");
   const [isPublic, setIsPublic] = useState(initialValues?.public ?? false);
+  const suggestedCategory = initialNewCategory?.trim() || null;
+  const existingSuggestion = categories.find(
+    ({ name }) => name.trim().toLowerCase() === suggestedCategory?.toLowerCase(),
+  );
   const [categoryId, setCategoryId] = useState<string | null>(
-    initialValues?.categoryId ?? null,
+    initialValues?.categoryId ?? existingSuggestion?.id ?? null,
+  );
+  const [pendingCategoryName, setPendingCategoryName] = useState<string | null>(
+    initialValues?.categoryId || existingSuggestion ? null : suggestedCategory,
   );
   const [busy, setBusy] = useState(false);
   const [categoryOptions, setCategoryOptions] = useState(categories);
@@ -153,6 +162,7 @@ export function NewQuestion({
   const newCategoryName = categorySearch.trim();
   const canCreateCategory =
     newCategoryName.length > 0 &&
+    newCategoryName.toLowerCase() !== pendingCategoryName?.toLowerCase() &&
     !categoryOptions.some(
       (category) =>
         category.name.trim().toLocaleLowerCase() ===
@@ -203,10 +213,27 @@ export function NewQuestion({
           return;
         setPending(true);
         try {
+          let savedCategoryId = categoryId;
+          if (pendingCategoryName) {
+            const category =
+              categoryOptions.find(
+                ({ name }) =>
+                  name.trim().toLowerCase() === pendingCategoryName.toLowerCase(),
+              ) ?? (await onCreateCategory(pendingCategoryName));
+            savedCategoryId = category.id;
+            setCategoryOptions((current) =>
+              current.some(({ id }) => id === category.id)
+                ? current
+                : [...current, category],
+            );
+            // Keep the created ID if saving the question fails, so retries reuse it.
+            setCategoryId(category.id);
+            setPendingCategoryName(null);
+          }
           await onSubmit({
             text: text.trim(),
             public: isPublic,
-            categoryId,
+            categoryId: savedCategoryId,
             answer_parts: answerParts.map(({ id, text }) => ({
               id,
               text: text.trim(),
@@ -344,24 +371,29 @@ export function NewQuestion({
           <Select
             label="Category"
             placeholder="Search or create a category"
-            data={
-              canCreateCategory
+            description={
+              pendingCategoryName
+                ? "This category will be created when you save the question."
+                : undefined
+            }
+            data={[
+              ...categoryOptions.map(({ id, name }) => ({
+                value: id,
+                label: name,
+              })),
+              ...(pendingCategoryName
+                ? [{ value: "__new_category__", label: pendingCategoryName }]
+                : []),
+              ...(canCreateCategory
                 ? [
-                    ...categoryOptions.map(({ id, name }) => ({
-                      value: id,
-                      label: name,
-                    })),
                     {
                       value: "__create_category__",
-                      label: `Create “${newCategoryName}”`,
+                      label: `Create new category “${newCategoryName}”`,
                     },
                   ]
-                : categoryOptions.map(({ id, name }) => ({
-                    value: id,
-                    label: name,
-                  }))
-            }
-            value={categoryId}
+                : []),
+            ]}
+            value={pendingCategoryName ? "__new_category__" : categoryId}
             searchValue={categorySearch}
             onSearchChange={setCategorySearch}
             error={fieldError(
@@ -372,32 +404,16 @@ export function NewQuestion({
                 ? "Choose an existing category or clear this selection."
                 : undefined,
             )}
-            onChange={async (value) => {
+            onChange={(value) => {
               if (busy || pending.current) return;
               if (value === "__create_category__" && canCreateCategory) {
-                setPending(true);
-                try {
-                  const category = await onCreateCategory(newCategoryName);
-                  setCategoryOptions((current) => [...current, category]);
-                  setCategoryId(category.id);
-                  setCategorySearch("");
-                } catch (error) {
-                  notifications.show({
-                    title: "Unable to create category",
-                    color: "red",
-                    autoClose: false,
-                    message:
-                      error instanceof Error
-                        ? error.message
-                        : "Unable to create the category.",
-                  });
-                } finally {
-                  setPending(false);
-                }
-              } else {
+                setPendingCategoryName(newCategoryName);
+                setCategoryId(null);
+              } else if (value !== "__new_category__") {
+                setPendingCategoryName(null);
                 setCategoryId(value);
-                setCategorySearch("");
               }
+              setCategorySearch("");
             }}
             filter={({ options, search }) =>
               options.filter(

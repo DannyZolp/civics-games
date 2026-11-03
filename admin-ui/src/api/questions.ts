@@ -21,7 +21,7 @@ export type Question = QuestionInput & {
 export type Category = { id: string; name: string };
 type Annotated<T> = { value: T; notes: string };
 export type ImportedQuestion = {
-  category: Category | null;
+  newCategory: string | null;
   text: Annotated<string>;
   public: Annotated<boolean>;
   categoryId: Annotated<string | null>;

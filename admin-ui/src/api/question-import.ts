@@ -3,7 +3,6 @@ import {
   importedQuestionInput,
   writeJson,
   type ImportedQuestion,
-  type Category,
   type QuestionInput,
   type QuestionFieldNotes,
 } from "./questions";
@@ -36,7 +35,7 @@ export function csvQuestionSources(csv: string): string[] {
 export type ImportDraft = {
   input: QuestionInput;
   notes: QuestionFieldNotes;
-  category: Category | null;
+  newCategory: string | null;
 };
 export type ImportResult =
   | { draft: ImportDraft; error?: never }
@@ -58,7 +57,7 @@ export async function prepareQuestion(
     signal,
   );
   return {
-    category: draft.category,
+    newCategory: draft.newCategory,
     input: importedQuestionInput(draft),
     notes: {
       text: draft.text.notes.trim() || undefined,

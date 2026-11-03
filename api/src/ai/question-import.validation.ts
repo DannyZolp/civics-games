@@ -8,6 +8,7 @@ export const importedQuestionSchema = z.strictObject({
   text: annotated(z.string()),
   public: annotated(z.boolean()),
   categoryId: annotated(z.guid().nullable()),
+  newCategory: z.string().nullable(),
   answerParts: annotated(
     z.array(z.strictObject({ id: z.int(), text: z.string() })),
   ),
@@ -15,12 +16,6 @@ export const importedQuestionSchema = z.strictObject({
   internalNotes: annotated(z.string().nullable()),
 });
 export type ImportedQuestion = z.infer<typeof importedQuestionSchema>;
-
-export const questionImportModelSchema = importedQuestionSchema.extend({
-  newCategory: z
-    .strictObject({ name: z.string(), description: z.string().nullable() })
-    .nullable(),
-});
 
 const requestSchema = z.strictObject({
   markdown: z
@@ -132,7 +127,11 @@ export function annotateImport(
       "Category does not exist; choose an existing category.",
     );
   }
-  if (question.categoryId.value === null && !question.categoryId.notes) {
+  if (
+    question.categoryId.value === null &&
+    question.newCategory === null &&
+    !question.categoryId.notes
+  ) {
     addNote(question.categoryId, "No clear category match.");
   }
   const parts = question.answerParts.value;
