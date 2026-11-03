@@ -57,10 +57,12 @@ It attaches the access token, rejects expired sessions and off-API paths, and
 clears the current session on 401 without replaying the request.
 The UI gate does not grant admin permissions: authorization remains the API's job.
 
-The question bank uses `/questions` and `/categories` for loading and mutations.
-Search is sent to the API as `filter.textContains`; results remain in API order
-and pagination follows `X-Next-Cursor`. The UI does not filter or sort questions
-locally. Changing the search or page size resets the cursor. Successful mutations
+The question bank uses `/questions` and `/categories` for browsing and mutations.
+Nonempty searches use `/questions/search` with `q`, `limit`, and `offset`; results
+remain in relevance order and pagination uses the index's estimated total hits.
+Difficulty sorting is available when browsing with an empty search, which uses
+`X-Next-Cursor` pagination. The UI does not filter or sort questions locally.
+Changing the search or page size resets pagination. Successful mutations
 reload the first page with the current search, so a saved question may not appear
 if it does not match that search.
 

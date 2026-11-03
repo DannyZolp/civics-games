@@ -37,6 +37,7 @@ import {
   listCategories,
   listQuestions,
   questionLevels,
+  searchQuestions,
   writeJson,
   type Category,
   type Question,
@@ -56,6 +57,7 @@ type QuestionPage = {
   key: string;
   rows: Question[];
   nextCursor: string | null;
+  hasMore: boolean;
   error?: string;
 };
 
@@ -67,14 +69,18 @@ export function QuestionBank() {
     null,
   );
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  const [searchPage, setSearchPage] = useState(1);
   const [result, setResult] = useState<QuestionPage | null>(null);
   const [categories, setCategories] = useState<Category[] | null>(null);
   const questionRequest = useRef<AbortController | null>(null);
   const categoryRequest = useRef<AbortController | null>(null);
   const mounted = useRef(false);
   const term = search.trim();
-  const after = cursors.at(-1);
-  const requestKey = JSON.stringify([term, limit, after, difficultyOrder]);
+  const after = term ? undefined : cursors.at(-1);
+  const offset = (searchPage - 1) * limit;
+  const sortOrder = term ? null : difficultyOrder;
+  const pageNumber = term ? searchPage : cursors.length;
+  const requestKey = JSON.stringify([term, limit, after, offset, sortOrder]);
   const loading = result?.key !== requestKey;
   const rows = loading ? [] : result.rows;
   const error = loading ? null : result.error;
@@ -88,27 +94,48 @@ export function QuestionBank() {
     questionRequest.current = controller;
     setResult(null);
     try {
-      const page = await listQuestions(
-        term,
-        limit,
-        after,
-        controller.signal,
-        difficultyOrder,
-      );
-      if (!controller.signal.aborted) setResult({ key: requestKey, ...page });
+      if (term) {
+        const page = await searchQuestions(
+          term,
+          limit,
+          offset,
+          controller.signal,
+        );
+        if (!controller.signal.aborted)
+          setResult({
+            key: requestKey,
+            rows: page.rows,
+            nextCursor: null,
+            hasMore: page.offset + page.limit < page.estimatedTotalHits,
+          });
+      } else {
+        const page = await listQuestions(
+          limit,
+          after,
+          controller.signal,
+          sortOrder,
+        );
+        if (!controller.signal.aborted)
+          setResult({
+            key: requestKey,
+            ...page,
+            hasMore: page.nextCursor !== null,
+          });
+      }
     } catch (error) {
       if (!controller.signal.aborted)
         setResult({
           key: requestKey,
           rows: [],
           nextCursor: null,
+          hasMore: false,
           error:
             error instanceof Error
               ? error.message
               : "Unable to load questions.",
         });
     }
-  }, [term, limit, after, difficultyOrder, requestKey]);
+  }, [term, limit, after, offset, sortOrder, requestKey]);
 
   const loadCategories = useCallback(async function load() {
     categoryRequest.current?.abort();
@@ -169,11 +196,16 @@ export function QuestionBank() {
     };
   }, []);
 
+  function resetPagination() {
+    setCursors([undefined]);
+    setSearchPage(1);
+  }
+
   function refresh(message?: string) {
     if (message) notifications.show({ color: "teal", message });
     if (!mounted.current) return;
     modals.close(modalId);
-    if (after) setCursors([undefined]);
+    if (pageNumber > 1) resetPagination();
     else void loadQuestions();
   }
 
@@ -217,20 +249,21 @@ export function QuestionBank() {
       modalId,
       title,
       size: "lg",
-      children: questionId && input ? (
-        <EditQuestion
-          {...formProps}
-          key={crypto.randomUUID()}
-          initialValues={input}
-        />
-      ) : (
-        <NewQuestion
-          {...formProps}
-          key={crypto.randomUUID()}
-          layout="stepper"
-          initialValues={input}
-        />
-      ),
+      children:
+        questionId && input ? (
+          <EditQuestion
+            {...formProps}
+            key={crypto.randomUUID()}
+            initialValues={input}
+          />
+        ) : (
+          <NewQuestion
+            {...formProps}
+            key={crypto.randomUUID()}
+            layout="stepper"
+            initialValues={input}
+          />
+        ),
     });
   }
 
@@ -258,7 +291,7 @@ export function QuestionBank() {
           message: `${imported} question${imported === 1 ? "" : "s"} imported.`,
         });
         if (!mounted.current) return;
-        if (after) setCursors([undefined]);
+        if (pageNumber > 1) resetPagination();
         else void loadQuestions();
       },
       children: (
@@ -391,11 +424,14 @@ export function QuestionBank() {
               ref={searchInput}
               label="Search questions"
               placeholder="Search the question bank…"
+              description={
+                term ? "Results are sorted by relevance." : undefined
+              }
               leftSection={<IconSearch size={16} aria-hidden="true" />}
               value={search}
               onChange={(event) => {
                 setSearch(event.currentTarget.value);
-                setCursors([undefined]);
+                resetPagination();
               }}
               style={{ flex: "1 1 280px" }}
             />
@@ -431,42 +467,46 @@ export function QuestionBank() {
                     scope="col"
                     w={120}
                     aria-sort={
-                      difficultyOrder === "asc"
+                      sortOrder === "asc"
                         ? "ascending"
-                        : difficultyOrder === "desc"
+                        : sortOrder === "desc"
                           ? "descending"
                           : "none"
                     }
                   >
-                    <UnstyledButton
-                      className={classes.sortButton}
-                      aria-label={
-                        difficultyOrder === null
-                          ? "Sort by difficulty, low to hard"
-                          : difficultyOrder === "asc"
-                            ? "Sort by difficulty, hard to low"
-                            : "Clear difficulty sorting"
-                      }
-                      onClick={() => {
-                        setDifficultyOrder((current) =>
-                          current === null
-                            ? "asc"
-                            : current === "asc"
-                              ? "desc"
-                              : null,
-                        );
-                        setCursors([undefined]);
-                      }}
-                    >
-                      Difficulty
-                      {difficultyOrder === "asc" ? (
-                        <IconArrowUp size={14} aria-hidden="true" />
-                      ) : difficultyOrder === "desc" ? (
-                        <IconArrowDown size={14} aria-hidden="true" />
-                      ) : (
-                        <IconArrowsSort size={14} aria-hidden="true" />
-                      )}
-                    </UnstyledButton>
+                    {term ? (
+                      "Difficulty"
+                    ) : (
+                      <UnstyledButton
+                        className={classes.sortButton}
+                        aria-label={
+                          difficultyOrder === null
+                            ? "Sort by difficulty, low to hard"
+                            : difficultyOrder === "asc"
+                              ? "Sort by difficulty, hard to low"
+                              : "Clear difficulty sorting"
+                        }
+                        onClick={() => {
+                          setDifficultyOrder((current) =>
+                            current === null
+                              ? "asc"
+                              : current === "asc"
+                                ? "desc"
+                                : null,
+                          );
+                          resetPagination();
+                        }}
+                      >
+                        Difficulty
+                        {difficultyOrder === "asc" ? (
+                          <IconArrowUp size={14} aria-hidden="true" />
+                        ) : difficultyOrder === "desc" ? (
+                          <IconArrowDown size={14} aria-hidden="true" />
+                        ) : (
+                          <IconArrowsSort size={14} aria-hidden="true" />
+                        )}
+                      </UnstyledButton>
+                    )}
                   </Table.Th>
                   <Table.Th scope="col" w={40} aria-label="Actions" />
                 </Table.Tr>
@@ -532,7 +572,7 @@ export function QuestionBank() {
                           onClick={(event) => {
                             event.stopPropagation();
                             setSearch(topic(question));
-                            setCursors([undefined]);
+                            resetPagination();
                             searchInput.current?.focus();
                           }}
                         >
@@ -659,11 +699,13 @@ export function QuestionBank() {
             <Pagination
               className={classes.pagination}
               withPages={false}
-              value={cursors.length}
-              total={cursors.length + (result?.nextCursor ? 1 : 0)}
+              value={pageNumber}
+              total={pageNumber + (!loading && result.hasMore ? 1 : 0)}
               disabled={loading}
               onChange={(page) => {
-                if (page < cursors.length) setCursors(cursors.slice(0, page));
+                if (term) setSearchPage(page);
+                else if (page < cursors.length)
+                  setCursors(cursors.slice(0, page));
                 else if (result?.nextCursor)
                   setCursors([...cursors, result.nextCursor]);
               }}
@@ -679,7 +721,7 @@ export function QuestionBank() {
               onChange={(value) => {
                 if (value) {
                   setLimit(Number(value));
-                  setCursors([undefined]);
+                  resetPagination();
                 }
               }}
               allowDeselect={false}

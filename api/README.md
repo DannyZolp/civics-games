@@ -133,7 +133,8 @@ replaces those documents without the notes fields. Database-backed response rows
 still include question notes. Category ancestors and match/round history are not
 included. Search requires the same bearer
 authentication as the rest of the API; see controller comments for the contract.
-The existing question-list endpoint and admin UI remain unchanged.
+The existing question-list endpoint remains unchanged. The admin UI uses the
+search endpoint for nonempty queries and the database-backed list for browsing.
 
 Synchronization is serialized within each API process and uses batches of 500.
 Mutations wait for synchronization, but failed submissions, failed/canceled tasks,

@@ -51,14 +51,12 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
 }
 
 export async function listQuestions(
-  search: string,
   limit: number,
   after: string | undefined,
   signal: AbortSignal,
   difficultyOrder: "asc" | "desc" | null = null,
 ) {
   const query = new URLSearchParams({ limit: String(limit) });
-  if (search) query.set("filter", JSON.stringify({ textContains: search }));
   if (after) query.set("after", after);
   if (difficultyOrder) {
     query.set("sortBy", "internalDifficulty");
@@ -69,6 +67,29 @@ export async function listQuestions(
     rows: (await response.json()) as Question[],
     nextCursor: response.headers.get("X-Next-Cursor"),
   };
+}
+
+type QuestionSearchResult = {
+  rows: Question[];
+  query: string;
+  limit: number;
+  offset: number;
+  estimatedTotalHits: number;
+};
+
+export async function searchQuestions(
+  search: string,
+  limit: number,
+  offset: number,
+  signal: AbortSignal,
+): Promise<QuestionSearchResult> {
+  const query = new URLSearchParams({
+    q: search,
+    limit: String(limit),
+    offset: String(offset),
+  });
+  const response = await request(`/questions/search?${query}`, { signal });
+  return response.json();
 }
 
 export async function listCategories(signal: AbortSignal): Promise<Category[]> {
