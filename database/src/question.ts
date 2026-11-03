@@ -19,7 +19,8 @@ export const question = pgTable(
     categoryId: uuid().references(() => category.id),
     answerParts: json().notNull().default([]),
     answerEvaluationExpression: varchar().notNull(),
-    internalDifficulty: integer().notNull(),
+    internalDifficulty: integer().notNull().default(1),
+    internalDevelopingStoryRisk: integer().notNull().default(0),
     internalNotes: varchar(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
