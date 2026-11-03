@@ -1,78 +1,238 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Group, Stack, Text, Textarea } from "@mantine/core";
-import { writeJson, type ImportedQuestion } from "../api/questions";
+import {
+  Alert,
+  Button,
+  FileInput,
+  Group,
+  Loader,
+  Progress,
+  Stack,
+  Text,
+  Textarea,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { writeJson, type Category, type Question } from "../api/questions";
+import {
+  csvQuestionSources,
+  prepareQuestion,
+  QuestionImportQueue,
+  type ImportProgress,
+} from "../api/question-import";
+import { NewQuestion } from "./NewQuestion";
 
 export function ImportQuestion({
-  onReview,
+  categories,
+  onCreateCategory,
+  onSaved,
+  onBusyChange,
   onCancel,
 }: {
-  onReview: (draft: ImportedQuestion) => void;
+  categories: Category[];
+  onCreateCategory: (name: string) => Promise<Category>;
+  onSaved: () => void;
+  onBusyChange: (busy: boolean) => void;
   onCancel: () => void;
 }) {
   const [markdown, setMarkdown] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
+  const [file, setFile] = useState<File | null>(null);
+  const [sources, setSources] = useState<string[] | null>(null);
+  const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const [categoryOptions, setCategoryOptions] = useState(categories);
+  const queue = useRef<QuestionImportQueue | null>(null);
+  const selection = useRef(0);
+  useEffect(
+    () => () => {
+      selection.current += 1;
+      queue.current?.stop();
+    },
+    [],
+  );
+
+  async function selectFile(file: File | null) {
+    const version = ++selection.current;
+    setFile(file);
+    setSources(null);
+    if (!file) return;
+    try {
+      const rows = csvQuestionSources(await file.text());
+      if (selection.current === version) setSources(rows);
+    } catch (error) {
+      if (selection.current === version)
+        notifications.show({
+          title: "Unable to read CSV",
+          color: "red",
+          autoClose: false,
+          message:
+            error instanceof Error ? error.message : "Choose a valid CSV file.",
+        });
+    }
+  }
+
+  function start() {
+    if (queue.current) return;
+    const rows = file ? sources : [markdown.trim()];
+    if (!rows?.length || !rows[0]) return;
+    setSources(rows);
+    setProgress({ index: 0 });
+    queue.current = new QuestionImportQueue(rows, prepareQuestion, setProgress);
+    queue.current.start();
+  }
+
+  const total = sources?.length ?? 0;
+  const imported = progress?.index ?? 0;
+  const draft = progress?.result?.draft;
+  const complete = progress !== null && imported === total;
 
   return (
-    <form
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (!markdown.trim() || request.current) return;
-        const controller = new AbortController();
-        request.current = controller;
-        setLoading(true);
-        setError(null);
-        try {
-          const draft = await writeJson<ImportedQuestion>(
-            "/ai/question-import",
-            "POST",
-            { markdown },
-            controller.signal,
-          );
-          if (!controller.signal.aborted) onReview(draft);
-        } catch (error) {
-          if (!controller.signal.aborted)
-            setError(
-              error instanceof Error
-                ? error.message
-                : "Unable to import the question.",
-            );
-        } finally {
-          if (!controller.signal.aborted) setLoading(false);
-          request.current = null;
-        }
-      }}
-    >
-      <Stack>
-        <Text size="sm">
-          Paste one question and its answers. AI will prepare a draft for you to
-          review before saving.
-        </Text>
-        {error && (
-          <Alert color="red" title="Import failed">
-            {error}
-          </Alert>
-        )}
-        <Textarea
-          label="Source text or Markdown"
-          value={markdown}
-          onChange={(event) => setMarkdown(event.currentTarget.value)}
-          minRows={8}
-          autosize
-          required
-          disabled={loading}
+    <Stack>
+      {!progress && (
+        <FileInput
+          label="Upload a CSV of questions"
+          description="Use one question per row, with column headers in the first row."
+          placeholder="Choose a CSV file"
+          accept=".csv,text/csv"
+          value={file}
+          onChange={(file) => void selectFile(file)}
+          clearable
+          clearButtonProps={{ "aria-label": "Remove CSV file" }}
         />
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button type="submit" loading={loading} disabled={!markdown.trim()}>
-            Prepare draft
-          </Button>
-        </Group>
-      </Stack>
-    </form>
+      )}
+      {file && (
+        <Stack gap="xs">
+          <Text size="sm">{file.name}</Text>
+          <Text size="sm" role="status">
+            {imported} of {total} questions imported
+          </Text>
+          <Progress
+            value={total ? (imported / total) * 100 : 0}
+            aria-label="Questions imported"
+            aria-valuetext={`${imported} of ${total} questions imported`}
+          />
+          {!progress && (
+            <Text size="sm" c="dimmed">
+              Start to prepare drafts. Review and save each question to import
+              it.
+            </Text>
+          )}
+        </Stack>
+      )}
+      {!progress && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            start();
+          }}
+        >
+          <Stack>
+            {!file && (
+              <>
+                <Text size="sm">
+                  Or type one question and its answers below. AI will prepare a
+                  draft for you to review before saving.
+                </Text>
+                <Textarea
+                  label="Source text or Markdown"
+                  value={markdown}
+                  onChange={(event) => setMarkdown(event.currentTarget.value)}
+                  minRows={8}
+                  autosize
+                  required
+                />
+              </>
+            )}
+            <Group justify="flex-end">
+              <Button variant="default" onClick={onCancel}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={file ? !sources : !markdown.trim()}
+              >
+                {file ? "Start" : "Prepare draft"}
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      )}
+      {progress && !complete && (
+        <>
+          <Text fw={600}>
+            Review question {imported + 1} of {total}
+          </Text>
+          {progress.result?.error ? (
+            <Alert
+              color="red"
+              title={`Could not prepare question ${imported + 1}`}
+            >
+              <Stack gap="xs">
+                <Text size="sm">{progress.result.error}</Text>
+                <Button variant="light" onClick={() => queue.current?.retry()}>
+                  Retry this question
+                </Button>
+              </Stack>
+            </Alert>
+          ) : !draft ? (
+            <Group role="status">
+              <Loader size="sm" />
+              <Text>Preparing this question…</Text>
+            </Group>
+          ) : null}
+          {draft ? (
+            <>
+              {draft.notes.length > 0 && (
+                <Alert color="yellow" title="Review import notes">
+                  <Stack gap="xs">
+                    {draft.notes.map((note, index) => (
+                      <Text size="sm" key={index}>
+                        {note}
+                      </Text>
+                    ))}
+                  </Stack>
+                </Alert>
+              )}
+              <NewQuestion
+                key={imported}
+                initialValues={draft.input}
+                categories={categoryOptions}
+                submitLabel="Save question"
+                onCancel={onCancel}
+                onBusyChange={onBusyChange}
+                onCreateCategory={async (name) => {
+                  const category = await onCreateCategory(name);
+                  setCategoryOptions((current) => [...current, category]);
+                  return category;
+                }}
+                onSubmit={async (input) => {
+                  const saved = await writeJson<Question[]>(
+                    "/questions",
+                    "POST",
+                    [input],
+                  );
+                  if (!saved.length)
+                    throw new Error(
+                      "The question was not saved. Please try again.",
+                    );
+                  onSaved();
+                  queue.current?.advance();
+                  if (!file) onCancel();
+                }}
+              />
+            </>
+          ) : (
+            <Button variant="default" onClick={onCancel}>
+              Cancel import
+            </Button>
+          )}
+        </>
+      )}
+      {complete && (
+        <>
+          <Text>All {total} questions have been imported.</Text>
+          <Group justify="flex-end">
+            <Button onClick={onCancel}>Done</Button>
+          </Group>
+        </>
+      )}
+    </Stack>
   );
 }

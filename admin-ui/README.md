@@ -66,6 +66,21 @@ if it does not match that search.
 
 Create and edit share the answer-logic form; duplicates get new answer-part IDs
 and start private. Categories created in the form are saved immediately, even if
-the question is later canceled. Import submits Markdown to `/ai/question-import`,
-shows the returned review notes, and only saves a question after confirmation in
-the normal form. API failures leave the draft open for correction or retry.
+the question is later canceled. Import accepts Markdown for one question or a CSV
+with column headers in the first row and one question per subsequent row. Column
+names are passed to AI, so no fixed schema is required. For example:
+
+```csv
+Question,Answer,Category
+What is the supreme law of the land?,The Constitution,Government
+```
+
+Uploading a CSV replaces the Markdown input with an import progress bar and a
+Start button. Start submits the first three rows to `/ai/question-import`, each
+with its headers. While the current question is reviewed, the queue prepares up
+to three upcoming questions. Reviews stay in CSV order, regardless of request
+completion order. Each draft uses the normal editable form and displays AI notes.
+Only successfully saved questions count toward import progress; preparation
+failures can be retried without repeating successful requests, and save failures
+preserve edits. Closing the modal cancels pending AI requests and discards unsaved
+drafts; questions already saved remain imported. The bank refreshes on close.

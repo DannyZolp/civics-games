@@ -31,7 +31,6 @@ import {
 import {
   answerIdPattern,
   duplicateQuestion,
-  importedQuestionInput,
   listCategories,
   listQuestions,
   writeJson,
@@ -50,15 +49,6 @@ type QuestionPage = {
   rows: Question[];
   nextCursor: string | null;
   error?: string;
-};
-
-const importLabels: Record<string, string> = {
-  text: "Question",
-  public: "Visibility",
-  categoryId: "Category",
-  answerParts: "Answers",
-  answerEvaluationExpression: "Answer logic",
-  internalNotes: "Notes",
 };
 
 export function QuestionBank() {
@@ -173,12 +163,10 @@ export function QuestionBank() {
     title,
     input,
     questionId,
-    notes,
   }: {
     title: string;
     input?: QuestionInput;
     questionId?: string;
-    notes?: string[];
   }) {
     modals.close(modalId);
     modals.open({
@@ -187,17 +175,6 @@ export function QuestionBank() {
       size: "lg",
       children: (
         <Stack>
-          {notes && notes.length > 0 && (
-            <Alert color="yellow" title="Review import notes">
-              <Stack gap="xs">
-                {notes.map((note, index) => (
-                  <Text size="sm" key={index}>
-                    {note}
-                  </Text>
-                ))}
-              </Stack>
-            </Alert>
-          )}
           <NewQuestion
             key={crypto.randomUUID()}
             initialValues={input}
@@ -226,44 +203,56 @@ export function QuestionBank() {
                 );
               refresh(questionId ? "Question updated." : "Question created.");
             }}
-            onCreateCategory={async (name) => {
-              const [category] = await writeJson<Category[]>(
-                "/categories",
-                "POST",
-                [{ name }],
-              );
-              if (!category)
-                throw new Error(
-                  "The category was not created. Please try again.",
-                );
-              setCategories((current) => [...(current ?? []), category]);
-              return category;
-            }}
+            onCreateCategory={createCategory}
           />
         </Stack>
       ),
     });
   }
 
+  async function createCategory(name: string) {
+    const [category] = await writeJson<Category[]>("/categories", "POST", [
+      { name },
+    ]);
+    if (!category)
+      throw new Error("The category was not created. Please try again.");
+    setCategories((current) => [...(current ?? []), category]);
+    return category;
+  }
+
   function openImport() {
+    let imported = 0;
     modals.open({
       modalId,
-      title: "Import question",
+      title: "Import questions",
       size: "lg",
+      closeOnClickOutside: false,
+      onClose: () => {
+        if (!imported) return;
+        notifications.show({
+          color: "teal",
+          message: `${imported} question${imported === 1 ? "" : "s"} imported.`,
+        });
+        if (!mounted.current) return;
+        if (after) setCursors([undefined]);
+        else void loadQuestions();
+      },
       children: (
         <ImportQuestion
-          onCancel={() => modals.close(modalId)}
-          onReview={(draft) =>
-            openForm({
-              title: "Review imported question",
-              input: importedQuestionInput(draft),
-              notes: Object.entries(draft)
-                .filter(([, field]) => field.notes)
-                .map(
-                  ([name, field]) => `${importLabels[name]}: ${field.notes}`,
-                ),
+          key={crypto.randomUUID()}
+          categories={categories ?? []}
+          onCreateCategory={createCategory}
+          onSaved={() => {
+            imported += 1;
+          }}
+          onBusyChange={(busy) =>
+            modals.updateModal({
+              modalId,
+              closeOnEscape: !busy,
+              withCloseButton: !busy,
             })
           }
+          onCancel={() => modals.close(modalId)}
         />
       ),
     });
