@@ -1,4 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
+import { question } from "database";
 import { z } from "zod";
 import { parseJson, parseSchema } from "../common/parsing.js";
 
@@ -53,6 +54,12 @@ const createSchema = z.strictObject({
   categoryId: uuid.nullable().exactOptional(),
   authorId: uuid.nullable().exactOptional(),
   internalNotes: z.string().nullable().exactOptional(),
+  internalDifficulty: z
+    .enum(question.internalDifficulty.enumValues)
+    .exactOptional(),
+  internalDevelopingStoryRisk: z
+    .enum(question.internalDevelopingStoryRisk.enumValues)
+    .exactOptional(),
 });
 const changesSchema = createSchema
   .extend({
@@ -142,7 +149,15 @@ const querySchema = z.strictObject({
     )
     .default(100),
   after: uuid.exactOptional(),
+  sortBy: z
+    .enum(["id", "internalDifficulty", "internalDevelopingStoryRisk"])
+    .default("id"),
+  sortOrder: z.enum(["asc", "desc"]).default("asc"),
 });
+
+export type QuestionQuery = Omit<z.output<typeof querySchema>, "filter"> & {
+  filter: QuestionFilter;
+};
 
 export function parseCreate(value: unknown): NewQuestion[] {
   const questions = parseSchema(z.array(createSchema), value);
@@ -172,17 +187,11 @@ export function parseUpdate(value: unknown): QuestionUpdateOperation[] {
 export function parseDelete(value: unknown): QuestionDeleteOperation[] {
   return parseSchema(z.array(deleteSchema), value);
 }
-export function parseQuery(value: unknown): {
-  filter: QuestionFilter;
-  limit: number;
-  after?: string;
-} {
+export function parseQuery(value: unknown): QuestionQuery {
   const query = parseSchema(querySchema, value);
   const filter = parseSchema(
     filterSchema,
     query.filter === undefined ? {} : parseJson(query.filter, "filter"),
   );
-  return query.after === undefined
-    ? { filter, limit: query.limit }
-    : { filter, limit: query.limit, after: query.after };
+  return { ...query, filter };
 }

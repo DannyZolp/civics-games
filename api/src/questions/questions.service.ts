@@ -1,13 +1,15 @@
-import { ConflictException, Injectable } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable } from "@nestjs/common";
 import { question } from "database";
 import {
   and,
   asc,
+  desc,
   eq,
   gt,
   gte,
   ilike,
   isNull,
+  lt,
   lte,
   or,
   sql,
@@ -21,6 +23,7 @@ import {
   type QuestionDeleteOperation,
   type NewQuestion,
   type QuestionFilter,
+  type QuestionQuery,
 } from "./questions.validation.js";
 
 type Question = typeof question.$inferSelect;
@@ -89,12 +92,39 @@ function predicate(filter: QuestionFilter): SQL | undefined {
 export class QuestionsService {
   constructor(private readonly database: DatabaseService) {}
 
-  async find(filter: QuestionFilter, limit: number, after?: string) {
+  async find({ filter, limit, after, sortBy, sortOrder }: QuestionQuery) {
+    const column = question[sortBy];
+    const compare = sortOrder === "asc" ? gt : lt;
+    const order = sortOrder === "asc" ? asc : desc;
+    let continuation: SQL | undefined;
+    if (after) {
+      if (sortBy === "id") {
+        continuation = compare(question.id, after);
+      } else {
+        const [cursor] = await this.database.db
+          .select({ value: question[sortBy] })
+          .from(question)
+          .where(eq(question.id, after));
+        if (!cursor) {
+          throw new BadRequestException(
+            "after must reference an existing question when sorting by an internal field",
+          );
+        }
+        continuation = or(
+          compare(column, cursor.value),
+          and(eq(column, cursor.value), gt(question.id, after)),
+        );
+      }
+    }
     const rows = await this.database.db
       .select()
       .from(question)
-      .where(and(predicate(filter), after ? gt(question.id, after) : undefined))
-      .orderBy(asc(question.id))
+      .where(and(predicate(filter), continuation))
+      .orderBy(
+        ...(sortBy === "id"
+          ? [order(column)]
+          : [order(column), asc(question.id)]),
+      )
       .limit(limit + 1);
     const hasMore = rows.length > limit;
     if (hasMore) rows.pop();
