@@ -1,6 +1,7 @@
 import {
   boolean,
   index,
+  integer,
   json,
   pgTable,
   timestamp,
@@ -18,6 +19,7 @@ export const question = pgTable(
     categoryId: uuid().references(() => category.id),
     answerParts: json().notNull().default([]),
     answerEvaluationExpression: varchar().notNull(),
+    internalDifficulty: integer().notNull(),
     internalNotes: varchar(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })

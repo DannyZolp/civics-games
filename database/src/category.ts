@@ -5,6 +5,7 @@ export const category = pgTable("category", {
   name: varchar().notNull(),
   description: varchar(),
   internalNotes: varchar(),
+  parentId: uuid(),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp({ withTimezone: true })
     .notNull()
