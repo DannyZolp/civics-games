@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   Button,
   Divider,
+  Fieldset,
   Group,
   Select,
   Stack,
@@ -15,19 +16,8 @@ import {
   type AnswerPart,
   type AnswerToken,
 } from "../components/AnswerLogicEditor/AnswerLogicEditor";
-import { modals } from "@mantine/modals";
-
-export type NewQuestionDraft = {
-  text: string;
-  public: boolean;
-  categoryId: string | null;
-  answerParts: AnswerPart[];
-  // Keep references separate from display labels for future serialization.
-  answerTokens: AnswerToken[];
-  internalNotes: string;
-};
-
-export type QuestionCategory = { value: string; label: string };
+import type { Category, QuestionInput } from "../api/questions";
+import { notifications } from "@mantine/notifications";
 
 function partLabel(index: number): string {
   let letters = "";
@@ -125,22 +115,46 @@ function logicError(tokens: AnswerToken[], parts: AnswerPart[]): string | null {
   }
 }
 
-export const NewQuestion = () => {
-  const [text, setText] = useState("");
-  const [isPublic, setIsPublic] = useState(false);
-  const [categories] = useState<QuestionCategory[]>([]);
-  const [categoryId, setCategoryId] = useState<string | null>(null);
+export function NewQuestion({
+  initialValues,
+  categories,
+  onBusyChange,
+  submitLabel,
+  onSubmit,
+  onCreateCategory,
+  onCancel,
+}: {
+  initialValues?: QuestionInput;
+  categories: Category[];
+  onBusyChange: (busy: boolean) => void;
+  submitLabel: string;
+  onSubmit: (question: QuestionInput) => Promise<void>;
+  onCreateCategory: (name: string) => Promise<Category>;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState(initialValues?.text ?? "");
+  const [isPublic, setIsPublic] = useState(initialValues?.public ?? false);
+  const [categoryId, setCategoryId] = useState<string | null>(
+    initialValues?.categoryId ?? null,
+  );
+  const [busy, setBusy] = useState(false);
+  const [categoryOptions, setCategoryOptions] = useState(categories);
+  const pending = useRef(false);
   const [categorySearch, setCategorySearch] = useState("");
   const newCategoryName = categorySearch.trim();
   const canCreateCategory =
     newCategoryName.length > 0 &&
-    !categories.some(
+    !categoryOptions.some(
       (category) =>
-        category.label.trim().toLocaleLowerCase() ===
+        category.name.trim().toLocaleLowerCase() ===
         newCategoryName.toLocaleLowerCase(),
     );
-  const [internalNotes, setInternalNotes] = useState("");
+  const [internalNotes, setInternalNotes] = useState(
+    initialValues?.internalNotes ?? "",
+  );
   const [parts, setParts] = useState<AnswerPart[]>(() => [
+    ...(initialValues?.answer_parts.map(({ id, text }) => ({ id, text })) ??
+      []),
     { id: crypto.randomUUID(), text: "" },
   ]);
   const partInputs = useRef(new Map<string, HTMLInputElement>());
@@ -150,206 +164,257 @@ export const NewQuestion = () => {
   const [submitted, setSubmitted] = useState(false);
   const expressionError = logicError(tokens, answerParts);
 
-  const onSubmit = (draft: NewQuestionDraft) => {
-    // Persistence will be connected when the question form uses the API.
-    void draft;
-  };
+  function setPending(value: boolean) {
+    pending.current = value;
+    setBusy(value);
+    onBusyChange(value);
+  }
 
   return (
     <form
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         event.preventDefault();
+        if (busy || pending.current) return;
         setSubmitted(true);
         if (
           !text.trim() ||
           answerParts.length === 0 ||
           answerParts.some((part) => !part.text.trim()) ||
           expressionError ||
-          editorError
+          editorError ||
+          (categoryId !== null &&
+            !categoryOptions.some((category) => category.id === categoryId))
         )
           return;
-        onSubmit({
-          text: text.trim(),
-          public: isPublic,
-          categoryId,
-          answerParts: answerParts.map((part) => ({
-            ...part,
-            text: part.text.trim(),
-          })),
-          answerTokens: tokens,
-          internalNotes: internalNotes.trim(),
-        });
+        setPending(true);
+        try {
+          await onSubmit({
+            text: text.trim(),
+            public: isPublic,
+            categoryId,
+            answer_parts: answerParts.map(({ id, text }) => ({
+              id,
+              text: text.trim(),
+            })),
+            answerEvaluationExpression: tokens
+              .map((token) =>
+                token.type === "part" ? token.partId : token.value,
+              )
+              .join(" "),
+            internalNotes: internalNotes.trim() || null,
+          });
+        } catch (error) {
+          notifications.show({
+            title: "Unable to save question",
+            color: "red",
+            autoClose: false,
+            message:
+              error instanceof Error
+                ? error.message
+                : "Unable to save the question.",
+          });
+        } finally {
+          setPending(false);
+        }
       }}
     >
-      <Stack gap="lg">
-        <TextInput
-          label="Question"
-          placeholder="What are the three branches of government?"
-          withAsterisk
-          value={text}
-          onChange={(event) => setText(event.currentTarget.value)}
-          error={submitted && !text.trim() ? "Enter a question." : undefined}
-        />
-        <Stack gap="sm">
-          <div>
-            <Text fw={600} size="sm">
-              Answer
-              <Text span c="var(--mantine-color-error)" aria-hidden="true">
-                {" "}
-                *
+      <Fieldset disabled={busy} variant="unstyled">
+        <Stack gap="lg">
+          <TextInput
+            label="Question"
+            placeholder="What are the three branches of government?"
+            withAsterisk
+            value={text}
+            onChange={(event) => setText(event.currentTarget.value)}
+            error={submitted && !text.trim() ? "Enter a question." : undefined}
+          />
+          <Stack gap="sm">
+            <div>
+              <Text fw={600} size="sm">
+                Answer
+                <Text span c="var(--mantine-color-error)" aria-hidden="true">
+                  {" "}
+                  *
+                </Text>
               </Text>
-            </Text>
-          </div>
-          {parts.map((part, index) => (
-            <Group align="flex-start" wrap="nowrap" key={part.id}>
-              <TextInput
-                ref={(input) => {
-                  if (input) partInputs.current.set(part.id, input);
-                  else partInputs.current.delete(part.id);
-                }}
-                label={partLabel(index)}
-                placeholder={
-                  index === parts.length - 1
-                    ? "Type to add an answer part"
-                    : "Enter answer text"
-                }
-                style={{ flex: 1 }}
-                value={part.text}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  if (!value.trim() && index < parts.length - 1) {
-                    // Keep keyboard focus in the list when this row disappears.
-                    partInputs.current.get(parts[index + 1].id)?.focus();
-                    setParts((current) =>
-                      current.filter((item) => item.id !== part.id),
-                    );
-                    return;
+            </div>
+            {parts.map((part, index) => (
+              <Group align="flex-start" wrap="nowrap" key={part.id}>
+                <TextInput
+                  ref={(input) => {
+                    if (input) partInputs.current.set(part.id, input);
+                    else partInputs.current.delete(part.id);
+                  }}
+                  label={partLabel(index)}
+                  placeholder={
+                    index === parts.length - 1
+                      ? "Type to add an answer part"
+                      : "Enter answer text"
                   }
-                  setParts((current) => {
-                    const next = current.map((item) =>
-                      item.id === part.id ? { ...item, text: value } : item,
-                    );
-                    if (next[next.length - 1].text.trim()) {
-                      next.push({ id: crypto.randomUUID(), text: "" });
+                  style={{ flex: 1 }}
+                  value={part.text}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    if (!value.trim() && index < parts.length - 1) {
+                      // Keep keyboard focus in the list when this row disappears.
+                      partInputs.current.get(parts[index + 1].id)?.focus();
+                      setParts((current) =>
+                        current.filter((item) => item.id !== part.id),
+                      );
+                      return;
                     }
-                    return next;
-                  });
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" || event.nativeEvent.isComposing)
-                    return;
-                  event.preventDefault();
-                  const nextPart = parts[index + 1];
-                  if (nextPart) {
-                    const input = partInputs.current.get(nextPart.id);
-                    input?.focus();
-                    input?.select();
+                    setParts((current) => {
+                      const next = current.map((item) =>
+                        item.id === part.id ? { ...item, text: value } : item,
+                      );
+                      if (next[next.length - 1].text.trim()) {
+                        next.push({ id: crypto.randomUUID(), text: "" });
+                      }
+                      return next;
+                    });
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                      return;
+                    event.preventDefault();
+                    const nextPart = parts[index + 1];
+                    if (nextPart) {
+                      const input = partInputs.current.get(nextPart.id);
+                      input?.focus();
+                      input?.select();
+                    }
+                  }}
+                  error={
+                    submitted &&
+                    !part.text.trim() &&
+                    (index < parts.length - 1 || answerParts.length === 0)
+                      ? "Enter answer text."
+                      : undefined
                   }
-                }}
-                error={
-                  submitted &&
-                  !part.text.trim() &&
-                  (index < parts.length - 1 || answerParts.length === 0)
-                    ? "Enter answer text."
-                    : undefined
-                }
-              />
-            </Group>
-          ))}
-        </Stack>
-        <AnswerLogicEditor
-          parts={answerParts
-            .map((part, index) => ({
+                />
+              </Group>
+            ))}
+          </Stack>
+          <AnswerLogicEditor
+            initialExpression={initialValues?.answerEvaluationExpression}
+            disabled={busy}
+            parts={answerParts.map((part, index) => ({
               ...part,
               label: partLabel(index),
-            }))
-            .filter((part) => part.text.trim())}
-          error={submitted ? editorError || expressionError : null}
-          onChange={(nextTokens, error) => {
-            setTokens(nextTokens);
-            setEditorError(error);
-          }}
-        />
+            }))}
+            error={submitted ? editorError || expressionError : null}
+            onChange={(nextTokens, error) => {
+              setTokens(nextTokens);
+              setEditorError(error);
+            }}
+          />
 
-        <Divider label="Metadata" labelPosition="left" />
+          <Divider label="Metadata" labelPosition="left" />
 
-        <Select
-          label="Category"
-          placeholder="Search or create a category"
-          data={
-            canCreateCategory
-              ? [
-                  ...categories,
-                  {
-                    value: "__create_category__",
-                    label: `Create “${newCategoryName}”`,
-                  },
-                ]
-              : categories
-          }
-          value={categoryId}
-          searchValue={categorySearch}
-          onSearchChange={setCategorySearch}
-          onChange={(value) => {
-            if (value === "__create_category__" && canCreateCategory) {
-              const category = {
-                value: crypto.randomUUID(),
-                label: newCategoryName,
-              };
-              setCategoryId(category.value);
-            } else {
-              setCategoryId(value);
+          <Select
+            label="Category"
+            placeholder="Search or create a category"
+            data={
+              canCreateCategory
+                ? [
+                    ...categoryOptions.map(({ id, name }) => ({
+                      value: id,
+                      label: name,
+                    })),
+                    {
+                      value: "__create_category__",
+                      label: `Create “${newCategoryName}”`,
+                    },
+                  ]
+                : categoryOptions.map(({ id, name }) => ({
+                    value: id,
+                    label: name,
+                  }))
             }
-            setCategorySearch("");
-          }}
-          filter={({ options, search }) =>
-            options.filter(
-              (option) =>
-                "label" in option &&
-                option.label
-                  .toLocaleLowerCase()
-                  .includes(search.trim().toLocaleLowerCase()),
-            )
-          }
-          nothingFoundMessage="No categories found"
-          searchable
-          clearable
-        />
-        <Textarea
-          label="Notes"
-          autosize
-          minRows={3}
-          value={internalNotes}
-          onChange={(event) => setInternalNotes(event.currentTarget.value)}
-        />
-        <Group justify="flex-end">
-          <Button
-            type="button"
-            variant="outline"
-            color={isPublic ? "teal.6" : "var(--mantine-color-dimmed)"}
-            mr="auto"
-            aria-pressed={isPublic}
-            onClick={() => setIsPublic((current) => !current)}
-            leftSection={
-              isPublic ? (
-                <IconWorld size={18} aria-hidden="true" />
-              ) : (
-                <IconLock size={18} aria-hidden="true" />
+            value={categoryId}
+            searchValue={categorySearch}
+            onSearchChange={setCategorySearch}
+            error={
+              submitted &&
+              categoryId !== null &&
+              !categoryOptions.some((category) => category.id === categoryId)
+                ? "Choose an existing category or clear this selection."
+                : undefined
+            }
+            onChange={async (value) => {
+              if (busy || pending.current) return;
+              if (value === "__create_category__" && canCreateCategory) {
+                setPending(true);
+                try {
+                  const category = await onCreateCategory(newCategoryName);
+                  setCategoryOptions((current) => [...current, category]);
+                  setCategoryId(category.id);
+                  setCategorySearch("");
+                } catch (error) {
+                  notifications.show({
+                    title: "Unable to create category",
+                    color: "red",
+                    autoClose: false,
+                    message:
+                      error instanceof Error
+                        ? error.message
+                        : "Unable to create the category.",
+                  });
+                } finally {
+                  setPending(false);
+                }
+              } else {
+                setCategoryId(value);
+                setCategorySearch("");
+              }
+            }}
+            filter={({ options, search }) =>
+              options.filter(
+                (option) =>
+                  "label" in option &&
+                  option.label
+                    .toLocaleLowerCase()
+                    .includes(search.trim().toLocaleLowerCase()),
               )
             }
-          >
-            {isPublic ? "Public" : "Private"}
-          </Button>
-          <Button
-            type="button"
-            variant="default"
-            onClick={() => modals.closeAll()}
-          >
-            Cancel
-          </Button>
-          <Button type="submit">Create question</Button>
-        </Group>
-      </Stack>
+            nothingFoundMessage="No categories found"
+            searchable
+            clearable
+          />
+          <Textarea
+            label="Notes"
+            autosize
+            minRows={3}
+            value={internalNotes}
+            onChange={(event) => setInternalNotes(event.currentTarget.value)}
+          />
+          <Group justify="flex-end">
+            <Button
+              type="button"
+              variant="outline"
+              color={isPublic ? "teal.6" : "var(--mantine-color-dimmed)"}
+              mr="auto"
+              aria-pressed={isPublic}
+              onClick={() => setIsPublic((current) => !current)}
+              leftSection={
+                isPublic ? (
+                  <IconWorld size={18} aria-hidden="true" />
+                ) : (
+                  <IconLock size={18} aria-hidden="true" />
+                )
+              }
+            >
+              {isPublic ? "Public" : "Private"}
+            </Button>
+            <Button type="button" variant="default" onClick={onCancel}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={busy}>
+              {submitLabel}
+            </Button>
+          </Group>
+        </Stack>
+      </Fieldset>
     </form>
   );
-};
+}

@@ -54,6 +54,18 @@ const questions = await response.json();
 ```
 
 It attaches the access token, rejects expired sessions and off-API paths, and
-clears the current session on 401 without replaying the request. Existing question
-screens still use local fixtures; this change does not connect their CRUD actions.
+clears the current session on 401 without replaying the request.
 The UI gate does not grant admin permissions: authorization remains the API's job.
+
+The question bank uses `/questions` and `/categories` for loading and mutations.
+Search is sent to the API as `filter.textContains`; results remain in API order
+and pagination follows `X-Next-Cursor`. The UI does not filter or sort questions
+locally. Changing the search or page size resets the cursor. Successful mutations
+reload the first page with the current search, so a saved question may not appear
+if it does not match that search.
+
+Create and edit share the answer-logic form; duplicates get new answer-part IDs
+and start private. Categories created in the form are saved immediately, even if
+the question is later canceled. Import submits Markdown to `/ai/question-import`,
+shows the returned review notes, and only saves a question after confirmation in
+the normal form. API failures leave the draft open for correction or retry.

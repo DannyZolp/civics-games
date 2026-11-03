@@ -3,6 +3,7 @@ import { Input, Paper, Text, UnstyledButton } from "@mantine/core";
 import { RichTextEditor } from "@mantine/tiptap";
 import { Node, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/react";
+import type { JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import classes from "./AnswerLogicEditor.module.css";
 
@@ -108,10 +109,14 @@ function readTokens(editor: Editor): {
 
 export function AnswerLogicEditor({
   parts,
+  initialExpression = "",
+  disabled = false,
   error,
   onChange,
 }: {
   parts: (AnswerPart & { label: string })[];
+  initialExpression?: string;
+  disabled?: boolean;
   error: string | null;
   onChange: (tokens: AnswerToken[], error: string | null) => void;
 }) {
@@ -119,7 +124,37 @@ export function AnswerLogicEditor({
   const wrapper = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<CursorMenu | null>(null);
   const [active, setActive] = useState(0);
-  const editor = useEditor({ extensions, content: "<p></p>" });
+  const editor = useEditor({
+    extensions,
+    content: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: initialExpression
+            .split(
+              /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi,
+            )
+            .filter(Boolean)
+            .map((text): JSONContent => {
+              const part = parts.find(
+                (part) => part.id.toLowerCase() === text.toLowerCase(),
+              );
+              return part
+                ? {
+                    type: "answerPart",
+                    attrs: { partId: part.id, label: part.label },
+                  }
+                : { type: "text", text };
+            }),
+        },
+      ],
+    },
+    onCreate: ({ editor }) => {
+      const result = readTokens(editor);
+      onChange(result.tokens, result.error);
+    },
+  });
   const options: Option[] = [
     ...parts.map((part) => ({
       value: part.id,
@@ -266,6 +301,7 @@ export function AnswerLogicEditor({
   useEffect(() => {
     if (!editor) return;
     editor.setOptions({
+      editable: !disabled,
       editorProps: {
         attributes: {
           id,
@@ -337,7 +373,7 @@ export function AnswerLogicEditor({
         >
           <RichTextEditor.Content className={classes.content} />
         </RichTextEditor>
-        {menu && (
+        {menu && !disabled && (
           <Paper
             withBorder
             shadow="md"

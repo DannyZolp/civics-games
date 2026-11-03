@@ -90,6 +90,22 @@ workspace first so its JavaScript and type declarations are available. Restart
 development mode after changing a schema to rebuild the database package.
 This integration does not create tables or run migrations automatically.
 
+Run migrations using `DATABASE_URL` from the environment or `api/.env`:
+
+```sh
+pnpm --filter api migrate
+```
+
+After changing the database schema, generate and review the SQL before applying it:
+
+```sh
+pnpm --filter api migrate:generate --name describe_change
+pnpm --filter api migrate
+```
+
+Migration files live in `api/migrations`. The initial migration creates the schema
+in an empty database; an existing schema needs to be baselined before using it.
+
 # OpenAI
 
 Set `OPENAI_API_KEY` in the API environment. The server requires a nonempty key

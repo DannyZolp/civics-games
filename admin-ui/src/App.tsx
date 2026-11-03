@@ -1,7 +1,9 @@
 import "@mantine/core/styles.css";
 import "@mantine/tiptap/styles.css";
+import "@mantine/notifications/styles.css";
 
 import { MantineProvider, Stack, Text, Title } from "@mantine/core";
+import { Notifications } from "@mantine/notifications";
 import { ModalsProvider } from "@mantine/modals";
 import { Link, Route, Switch } from "wouter";
 import { AdminLayout } from "./components/AdminLayout/AdminLayout";
@@ -28,6 +30,8 @@ export default function App() {
               </Route>
             </Switch>
           </AdminLayout>
+
+          <Notifications />
         </ModalsProvider>
       </AdminAuth>
     </MantineProvider>

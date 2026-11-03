@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { modals } from "@mantine/modals";
+import { notifications } from "@mantine/notifications";
 import {
   ActionIcon,
+  Alert,
   Button,
   Group,
+  Loader,
   Menu,
   Pagination,
   Paper,
@@ -13,12 +17,8 @@ import {
   TextInput,
   Title,
   Tooltip,
-  UnstyledButton,
 } from "@mantine/core";
 import {
-  IconArrowsSort,
-  IconChevronDown,
-  IconChevronUp,
   IconCopy,
   IconEye,
   IconDots,
@@ -28,137 +28,345 @@ import {
   IconSearch,
   IconTrash,
 } from "@tabler/icons-react";
-import classes from "./questions.module.css";
+import {
+  answerIdPattern,
+  duplicateQuestion,
+  importedQuestionInput,
+  listCategories,
+  listQuestions,
+  writeJson,
+  type Category,
+  type Question,
+  type QuestionInput,
+} from "../api/questions";
 import { NewQuestion } from "../modals/NewQuestion";
-import { modals } from "@mantine/modals";
+import { ImportQuestion } from "../modals/ImportQuestion";
+import classes from "./questions.module.css";
 
-type QuestionRow = {
-  id: string;
-  question: string;
-  answer: string;
-  topic: string;
-  visibility: "Public" | "Private";
+const modalId = "question-bank";
+
+type QuestionPage = {
+  key: string;
+  rows: Question[];
+  nextCursor: string | null;
+  error?: string;
 };
 
-// Local fixtures for the interface scaffold; replace with API data when connected.
-const sampleQuestions: QuestionRow[] = [
-  {
-    id: "1",
-    question: "What is the supreme law of the United States?",
-    answer: "The U.S. Constitution",
-    topic: "Constitution",
-    visibility: "Public",
-  },
-  {
-    id: "2",
-    question: "What are the first ten amendments to the Constitution called?",
-    answer: "The Bill of Rights",
-    topic: "Constitution",
-    visibility: "Public",
-  },
-  {
-    id: "3",
-    question: "What are the three branches of the federal government?",
-    answer: "Legislative, executive, and judicial",
-    topic: "Government",
-    visibility: "Public",
-  },
-  {
-    id: "4",
-    question: "How many U.S. senators does each state have?",
-    answer: "Two",
-    topic: "Government",
-    visibility: "Private",
-  },
-  {
-    id: "5",
-    question: "What is the capital of Wisconsin?",
-    answer: "Madison",
-    topic: "Wisconsin",
-    visibility: "Public",
-  },
-  {
-    id: "6",
-    question: "What year did Wisconsin become a state?",
-    answer: "1848",
-    topic: "Wisconsin",
-    visibility: "Private",
-  },
-  {
-    id: "7",
-    question: "Which amendment lowered the voting age to 18?",
-    answer: "The Twenty-sixth Amendment",
-    topic: "Elections",
-    visibility: "Public",
-  },
-  {
-    id: "8",
-    question: "How long is a U.S. president’s term?",
-    answer: "Four years",
-    topic: "Elections",
-    visibility: "Private",
-  },
-];
-
-const columns = [
-  { key: "visibility", label: "", width: "4%" },
-  { key: "question", label: "Question", width: "35%" },
-  { key: "answer", label: "Answer", width: "30%" },
-  { key: "topic", label: "Topic", width: "16%" },
-] as const;
-type SortKey = (typeof columns)[number]["key"];
+const importLabels: Record<string, string> = {
+  text: "Question",
+  public: "Visibility",
+  categoryId: "Category",
+  answerParts: "Answers",
+  answerEvaluationExpression: "Answer logic",
+  internalNotes: "Notes",
+};
 
 export function QuestionBank() {
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
-  const [sort, setSort] = useState<{
-    key: SortKey;
-    direction: "ascending" | "descending";
-  }>({
-    key: "question",
-    direction: "ascending",
-  });
+  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  const [result, setResult] = useState<QuestionPage | null>(null);
+  const [categories, setCategories] = useState<Category[] | null>(null);
+  const questionRequest = useRef<AbortController | null>(null);
+  const categoryRequest = useRef<AbortController | null>(null);
+  const mounted = useRef(false);
+  const term = search.trim();
+  const after = cursors.at(-1);
+  const requestKey = JSON.stringify([term, limit, after]);
+  const loading = result?.key !== requestKey;
+  const rows = loading ? [] : result.rows;
+  const error = loading ? null : result.error;
+  const categoryNames = new Map(
+    categories?.map((category) => [category.id, category.name]),
+  );
 
-  const query = search.trim().toLocaleLowerCase();
-  const rows = [...sampleQuestions]
-    .filter((row) =>
-      columns.some(({ key }) => row[key].toLocaleLowerCase().includes(query)),
-    )
-    .sort(
-      (a, b) =>
-        a[sort.key].localeCompare(b[sort.key], "en", {
-          numeric: true,
-          sensitivity: "base",
-        }) * (sort.direction === "ascending" ? 1 : -1),
-    );
-  const totalPages = Math.max(1, Math.ceil(rows.length / limit));
-  const currentPage = Math.min(page, totalPages);
-  const offset = (currentPage - 1) * limit;
-  const pageRows = rows.slice(offset, offset + limit);
+  const loadQuestions = useCallback(async () => {
+    questionRequest.current?.abort();
+    const controller = new AbortController();
+    questionRequest.current = controller;
+    setResult(null);
+    try {
+      const page = await listQuestions(term, limit, after, controller.signal);
+      if (!controller.signal.aborted) setResult({ key: requestKey, ...page });
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setResult({
+          key: requestKey,
+          rows: [],
+          nextCursor: null,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Unable to load questions.",
+        });
+    }
+  }, [term, limit, after, requestKey]);
 
-  function toggleSort(key: SortKey) {
-    setPage(1);
-    setSort((current) => ({
-      key,
-      direction:
-        current.key === key && current.direction === "ascending"
-          ? "descending"
-          : "ascending",
-    }));
+  const loadCategories = useCallback(async function load() {
+    categoryRequest.current?.abort();
+    const controller = new AbortController();
+    categoryRequest.current = controller;
+    notifications.hide("question-categories-error");
+    try {
+      const rows = await listCategories(controller.signal);
+      if (!controller.signal.aborted) setCategories(rows);
+    } catch (error) {
+      if (!controller.signal.aborted)
+        notifications.show({
+          id: "question-categories-error",
+          title: "Unable to load categories",
+          color: "red",
+          autoClose: false,
+          message: (
+            <Stack gap="xs">
+              <Text size="sm">
+                {error instanceof Error
+                  ? error.message
+                  : "Unable to load categories."}
+              </Text>
+              <Button
+                variant="subtle"
+                size="compact-sm"
+                onClick={() => void load()}
+              >
+                Retry
+              </Button>
+            </Stack>
+          ),
+        });
+    }
+  }, []);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => void loadQuestions(), 250);
+    return () => {
+      window.clearTimeout(timeout);
+      questionRequest.current?.abort();
+    };
+  }, [loadQuestions]);
+
+  useEffect(() => {
+    void loadCategories();
+    return () => {
+      categoryRequest.current?.abort();
+      notifications.hide("question-categories-error");
+    };
+  }, [loadCategories]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      modals.close(modalId);
+    };
+  }, []);
+
+  function refresh(message: string) {
+    notifications.show({ color: "teal", message });
+    if (!mounted.current) return;
+    modals.close(modalId);
+    if (after) setCursors([undefined]);
+    else void loadQuestions();
   }
 
-  function openNewQuestionModal() {
+  function openForm({
+    title,
+    input,
+    questionId,
+    notes,
+  }: {
+    title: string;
+    input?: QuestionInput;
+    questionId?: string;
+    notes?: string[];
+  }) {
+    modals.close(modalId);
     modals.open({
-      title: "Create New Question",
+      modalId,
+      title,
       size: "lg",
       children: (
-        <>
-          <NewQuestion />
-        </>
+        <Stack>
+          {notes && notes.length > 0 && (
+            <Alert color="yellow" title="Review import notes">
+              <Stack gap="xs">
+                {notes.map((note, index) => (
+                  <Text size="sm" key={index}>
+                    {note}
+                  </Text>
+                ))}
+              </Stack>
+            </Alert>
+          )}
+          <NewQuestion
+            key={crypto.randomUUID()}
+            initialValues={input}
+            categories={categories ?? []}
+            submitLabel={questionId ? "Save changes" : "Create question"}
+            onCancel={() => modals.close(modalId)}
+            onBusyChange={(busy) =>
+              modals.updateModal({
+                modalId,
+                closeOnClickOutside: !busy,
+                closeOnEscape: !busy,
+                withCloseButton: !busy,
+              })
+            }
+            onSubmit={async (input) => {
+              const saved = await writeJson<Question[]>(
+                "/questions",
+                questionId ? "PATCH" : "POST",
+                questionId
+                  ? [{ filter: { ids: [questionId] }, changes: input }]
+                  : [input],
+              );
+              if (!saved.length)
+                throw new Error(
+                  "This question no longer exists. Close this form and reload the bank.",
+                );
+              refresh(questionId ? "Question updated." : "Question created.");
+            }}
+            onCreateCategory={async (name) => {
+              const [category] = await writeJson<Category[]>(
+                "/categories",
+                "POST",
+                [{ name }],
+              );
+              if (!category)
+                throw new Error(
+                  "The category was not created. Please try again.",
+                );
+              setCategories((current) => [...(current ?? []), category]);
+              return category;
+            }}
+          />
+        </Stack>
       ),
     });
   }
+
+  function openImport() {
+    modals.open({
+      modalId,
+      title: "Import question",
+      size: "lg",
+      children: (
+        <ImportQuestion
+          onCancel={() => modals.close(modalId)}
+          onReview={(draft) =>
+            openForm({
+              title: "Review imported question",
+              input: importedQuestionInput(draft),
+              notes: Object.entries(draft)
+                .filter(([, field]) => field.notes)
+                .map(
+                  ([name, field]) => `${importLabels[name]}: ${field.notes}`,
+                ),
+            })
+          }
+        />
+      ),
+    });
+  }
+
+  function openDetails(question: Question) {
+    modals.open({
+      modalId,
+      title: "Question details",
+      size: "lg",
+      children: (
+        <Stack>
+          <Text fw={600}>{question.text}</Text>
+          <Text size="sm" c="dimmed">
+            {topic(question)} · {question.public ? "Public" : "Private"}
+          </Text>
+          <Title order={3} size="h5">
+            Answers
+          </Title>
+          {question.answer_parts.map((part, index) => (
+            <Text key={part.id}>
+              {index + 1}. {part.text}
+            </Text>
+          ))}
+          <Title order={3} size="h5">
+            Answer logic
+          </Title>
+          <Text>
+            {question.answerEvaluationExpression.replace(
+              answerIdPattern,
+              (id) => {
+                const index = question.answer_parts.findIndex(
+                  (part) => part.id.toLowerCase() === id.toLowerCase(),
+                );
+                return index < 0 ? "Missing answer" : `Answer ${index + 1}`;
+              },
+            ) || "No answer logic"}
+          </Text>
+          <Title order={3} size="h5">
+            Notes
+          </Title>
+          <Text style={{ whiteSpace: "pre-wrap" }}>
+            {question.internalNotes || "No notes"}
+          </Text>
+        </Stack>
+      ),
+    });
+  }
+
+  function confirmDelete(question: Question) {
+    let pending = false;
+    modals.openConfirmModal({
+      modalId,
+      title: "Delete question",
+      children: <Text>Delete “{question.text}”? This cannot be undone.</Text>,
+      labels: { confirm: "Delete question", cancel: "Cancel" },
+      confirmProps: { color: "red" },
+      closeOnConfirm: false,
+      onConfirm: async () => {
+        if (pending) return;
+        pending = true;
+        modals.updateModal({
+          modalId,
+          confirmProps: { color: "red", loading: true },
+          cancelProps: { disabled: true },
+          closeOnEscape: false,
+          closeOnClickOutside: false,
+          withCloseButton: false,
+        });
+        try {
+          await writeJson<Question[]>("/questions", "DELETE", [
+            { filter: { ids: [question.id] } },
+          ]);
+          refresh("Question deleted.");
+        } catch (error) {
+          notifications.show({
+            title: "Unable to delete question",
+            color: "red",
+            autoClose: false,
+            message:
+              error instanceof Error
+                ? error.message
+                : "Unable to delete this question.",
+          });
+        } finally {
+          pending = false;
+          modals.updateModal({
+            modalId,
+            confirmProps: { color: "red", loading: false },
+            cancelProps: { disabled: false },
+            closeOnEscape: true,
+            closeOnClickOutside: true,
+            withCloseButton: true,
+          });
+        }
+      },
+    });
+  }
+
+  const topic = (question: Question) =>
+    question.categoryId
+      ? (categoryNames.get(question.categoryId) ?? "Unknown category")
+      : "Uncategorized";
 
   return (
     <Stack gap="lg">
@@ -166,15 +374,23 @@ export function QuestionBank() {
         <Group justify="space-between" gap="md">
           <Title order={1}>Question Bank</Title>
           <Group gap="sm">
-            <Button variant="default">Import</Button>
-            <Button variant="filled" onClick={openNewQuestionModal}>
+            <Button
+              variant="default"
+              onClick={openImport}
+              disabled={!categories}
+            >
+              Import
+            </Button>
+            <Button
+              onClick={() => openForm({ title: "Create question" })}
+              disabled={!categories}
+            >
               Create
             </Button>
           </Group>
         </Group>
         <Text c="dimmed" mt="xs">
-          Browse questions and answers by topic. Select a column heading to
-          sort.
+          Browse and search the question bank.
         </Text>
       </div>
       <Paper withBorder radius="md" p="md">
@@ -182,16 +398,24 @@ export function QuestionBank() {
           <Group align="flex-end">
             <TextInput
               label="Search questions"
-              placeholder="Search questions, answers, topics…"
+              placeholder="Search the question bank…"
               leftSection={<IconSearch size={16} aria-hidden="true" />}
               value={search}
               onChange={(event) => {
                 setSearch(event.currentTarget.value);
-                setPage(1);
+                setCursors([undefined]);
               }}
               style={{ flex: "1 1 280px" }}
             />
           </Group>
+          {error && (
+            <Alert color="red" title="Unable to load questions">
+              <Text size="sm">{error}</Text>
+              <Button variant="subtle" onClick={() => void loadQuestions()}>
+                Retry
+              </Button>
+            </Alert>
+          )}
           <Table.ScrollContainer minWidth={720}>
             <Table
               highlightOnHover
@@ -199,65 +423,40 @@ export function QuestionBank() {
               horizontalSpacing="sm"
               style={{ tableLayout: "fixed" }}
               aria-label="Question bank"
+              aria-busy={loading}
             >
               <Table.Thead>
                 <Table.Tr>
-                  {columns.map(({ key, label, width }) => {
-                    const active = sort.key === key;
-                    const SortIcon = active
-                      ? sort.direction === "ascending"
-                        ? IconChevronUp
-                        : IconChevronDown
-                      : IconArrowsSort;
-                    return (
-                      <Table.Th
-                        key={key}
-                        scope="col"
-                        w={width}
-                        aria-sort={active ? sort.direction : "none"}
-                      >
-                        {label.length <= 0 ? null : (
-                          <UnstyledButton
-                            onClick={() => toggleSort(key)}
-                            w="100%"
-                            py="xs"
-                            fw={600}
-                            aria-label={`Sort by ${label.toLowerCase()} ${active && sort.direction === "ascending" ? "descending" : "ascending"}`}
-                          >
-                            <Group gap="xs" wrap="nowrap">
-                              <span>{label}</span>
-                              <SortIcon
-                                size={16}
-                                aria-hidden="true"
-                                style={{ flexShrink: 0 }}
-                              />
-                            </Group>
-                          </UnstyledButton>
-                        )}
-                      </Table.Th>
-                    );
-                  })}
+                  <Table.Th scope="col" w="4%" aria-label="Visibility" />
+                  <Table.Th scope="col" w="35%">
+                    Question
+                  </Table.Th>
+                  <Table.Th scope="col" w="30%">
+                    Answer
+                  </Table.Th>
+                  <Table.Th scope="col" w="16%">
+                    Topic
+                  </Table.Th>
                   <Table.Th scope="col" w="5%" aria-label="Actions" />
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {pageRows.map((row) => (
-                  <Table.Tr key={row.id} className={classes.questionRow}>
+                {rows.map((question) => (
+                  <Table.Tr key={question.id} className={classes.questionRow}>
                     <Table.Td>
-                      <Tooltip label={row.visibility}>
+                      <Tooltip label={question.public ? "Public" : "Private"}>
                         <span
                           role="img"
-                          aria-label={row.visibility}
+                          aria-label={question.public ? "Public" : "Private"}
                           style={{
                             display: "inline-flex",
                             verticalAlign: "middle",
-                            color:
-                              row.visibility === "Public"
-                                ? "var(--mantine-color-teal-6)"
-                                : "var(--mantine-color-dimmed)",
+                            color: question.public
+                              ? "var(--mantine-color-teal-6)"
+                              : "var(--mantine-color-dimmed)",
                           }}
                         >
-                          {row.visibility === "Public" ? (
+                          {question.public ? (
                             <IconWorld size={18} aria-hidden="true" />
                           ) : (
                             <IconLock size={18} aria-hidden="true" />
@@ -267,14 +466,18 @@ export function QuestionBank() {
                     </Table.Td>
                     <Table.Td>
                       <Text size="sm" fw={500}>
-                        {row.question}
+                        {question.text}
                       </Text>
                     </Table.Td>
                     <Table.Td>
-                      <Text size="sm">{row.answer}</Text>
+                      <Text size="sm">
+                        {question.answer_parts
+                          .map((part) => part.text)
+                          .join("; ") || "No answers"}
+                      </Text>
                     </Table.Td>
                     <Table.Td>
-                      <Text size="sm">{row.topic}</Text>
+                      <Text size="sm">{topic(question)}</Text>
                     </Table.Td>
                     <Table.Td>
                       <Group justify="flex-end" gap="xs" wrap="nowrap">
@@ -285,7 +488,7 @@ export function QuestionBank() {
                               variant="subtle"
                               size="sm"
                               color="gray"
-                              aria-label={`Actions for ${row.question}`}
+                              aria-label={`Actions for ${question.text}`}
                               style={{ flexShrink: 0 }}
                             >
                               <IconDots size={18} aria-hidden="true" />
@@ -296,6 +499,7 @@ export function QuestionBank() {
                               leftSection={
                                 <IconEye size={16} aria-hidden="true" />
                               }
+                              onClick={() => openDetails(question)}
                             >
                               View
                             </Menu.Item>
@@ -303,12 +507,27 @@ export function QuestionBank() {
                               leftSection={
                                 <IconCopy size={16} aria-hidden="true" />
                               }
+                              disabled={!categories}
+                              onClick={() =>
+                                openForm({
+                                  title: "Duplicate question",
+                                  input: duplicateQuestion(question),
+                                })
+                              }
                             >
                               Duplicate
                             </Menu.Item>
                             <Menu.Item
                               leftSection={
                                 <IconPencil size={16} aria-hidden="true" />
+                              }
+                              disabled={!categories}
+                              onClick={() =>
+                                openForm({
+                                  title: "Edit question",
+                                  input: question,
+                                  questionId: question.id,
+                                })
                               }
                             >
                               Edit
@@ -319,6 +538,7 @@ export function QuestionBank() {
                               leftSection={
                                 <IconTrash size={16} aria-hidden="true" />
                               }
+                              onClick={() => confirmDelete(question)}
                             >
                               Delete
                             </Menu.Item>
@@ -328,14 +548,29 @@ export function QuestionBank() {
                     </Table.Td>
                   </Table.Tr>
                 ))}
-                {rows.length === 0 && (
+                {(loading || (!error && !rows.length)) && (
                   <Table.Tr>
-                    <Table.Td colSpan={columns.length + 1}>
-                      <Stack align="center" gap="xs" py="xl">
-                        <Text fw={500}>No matching questions</Text>
-                        <Text size="sm" c="dimmed">
-                          Try another search.
-                        </Text>
+                    <Table.Td colSpan={5}>
+                      <Stack align="center" gap="xs" py="xl" role="status">
+                        {loading ? (
+                          <>
+                            <Loader size="sm" />
+                            <Text>Loading questions…</Text>
+                          </>
+                        ) : (
+                          <>
+                            <Text fw={500}>
+                              {term
+                                ? "No matching questions"
+                                : "No questions yet"}
+                            </Text>
+                            <Text size="sm" c="dimmed">
+                              {term
+                                ? "Try another search."
+                                : "Create or import your first question."}
+                            </Text>
+                          </>
+                        )}
                       </Stack>
                     </Table.Td>
                   </Table.Tr>
@@ -346,23 +581,29 @@ export function QuestionBank() {
           <div className={classes.tableFooter}>
             <Pagination
               className={classes.pagination}
-              total={totalPages}
-              value={currentPage}
-              onChange={setPage}
-              disabled={rows.length === 0}
-              getItemProps={(pageNumber) => ({
-                "aria-label": `go to page ${pageNumber}`,
+              withPages={false}
+              value={cursors.length}
+              total={cursors.length + (result?.nextCursor ? 1 : 0)}
+              disabled={loading}
+              onChange={(page) => {
+                if (page < cursors.length) setCursors(cursors.slice(0, page));
+                else if (result?.nextCursor)
+                  setCursors([...cursors, result.nextCursor]);
+              }}
+              getControlProps={(control) => ({
+                "aria-label": `${control === "next" ? "Next" : "Previous"} page`,
               })}
             />
             <Select
               className={classes.pageLimit}
-              aria-label="questions per page"
+              aria-label="Questions per page"
               data={["10", "25", "50", "100"]}
               value={String(limit)}
               onChange={(value) => {
-                if (value === null) return;
-                setLimit(Number(value));
-                setPage(1);
+                if (value) {
+                  setLimit(Number(value));
+                  setCursors([undefined]);
+                }
               }}
               allowDeselect={false}
               w={75}

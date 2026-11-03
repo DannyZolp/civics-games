@@ -56,7 +56,6 @@ function predicate(filter: QuestionFilter): SQL | undefined {
   for (const [values, column] of [
     [filter.ids, question.id],
     [filter.categoryIds, question.categoryId],
-    [filter.authorIds, question.authorId],
   ] as const) {
     if (values === undefined) continue;
     const ids = values.filter((id): id is string => id !== null);

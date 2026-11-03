@@ -1,0 +1,139 @@
+import { apiFetch } from "../auth/api";
+
+export type QuestionInput = {
+  text: string;
+  answer_parts: { id: string; text: string }[];
+  answerEvaluationExpression: string;
+  public: boolean;
+  categoryId: string | null;
+  internalNotes: string | null;
+};
+
+export type Question = QuestionInput & {
+  id: string;
+  authorId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Category = { id: string; name: string };
+type Annotated<T> = { value: T; notes: string };
+export type ImportedQuestion = {
+  text: Annotated<string>;
+  public: Annotated<boolean>;
+  categoryId: Annotated<string | null>;
+  answerParts: Annotated<{ id: number; text: string }[]>;
+  answerEvaluationExpression: Annotated<string>;
+  internalNotes: Annotated<string | null>;
+};
+
+async function request(path: string, init?: RequestInit): Promise<Response> {
+  const response = await apiFetch(path, init);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const message = body?.message;
+    throw new Error(
+      typeof message === "string"
+        ? message
+        : `Request failed (${response.status}). Please try again.`,
+    );
+  }
+  return response;
+}
+
+export async function listQuestions(
+  search: string,
+  limit: number,
+  after: string | undefined,
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (search) query.set("filter", JSON.stringify({ textContains: search }));
+  if (after) query.set("after", after);
+  const response = await request(`/questions?${query}`, { signal });
+  return {
+    rows: (await response.json()) as Question[],
+    nextCursor: response.headers.get("X-Next-Cursor"),
+  };
+}
+
+export async function listCategories(signal: AbortSignal): Promise<Category[]> {
+  const rows: Category[] = [];
+  let cursor: string | null = null;
+  const seen = new Set<string>();
+  do {
+    const query = new URLSearchParams({ limit: "100" });
+    if (cursor) query.set("after", cursor);
+    const response = await request(`/categories?${query}`, { signal });
+    rows.push(...((await response.json()) as Category[]));
+    cursor = response.headers.get("X-Next-Cursor");
+    if (cursor && seen.has(cursor))
+      throw new Error("The API returned a repeated page. Please reload.");
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return rows;
+}
+
+export async function writeJson<T>(
+  path: "/questions" | "/categories" | "/ai/question-import",
+  method: "POST" | "PATCH" | "DELETE",
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await request(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  return response.json();
+}
+
+export const answerIdPattern =
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+export function duplicateQuestion(question: Question): QuestionInput {
+  const ids = new Map(
+    question.answer_parts.map((part) => [
+      part.id.toLowerCase(),
+      crypto.randomUUID(),
+    ]),
+  );
+  return {
+    text: question.text,
+    public: false,
+    categoryId: question.categoryId,
+    internalNotes: question.internalNotes,
+    answer_parts: question.answer_parts.map(({ id, text }) => ({
+      id: ids.get(id.toLowerCase())!,
+      text,
+    })),
+    answerEvaluationExpression: question.answerEvaluationExpression.replace(
+      answerIdPattern,
+      (id) => ids.get(id.toLowerCase()) ?? id,
+    ),
+  };
+}
+
+export function importedQuestionInput(draft: ImportedQuestion): QuestionInput {
+  const parts = draft.answerParts.value.map((part) => ({
+    ...part,
+    uuid: crypto.randomUUID(),
+  }));
+  const ids = new Map(parts.map((part) => [part.id, part.uuid]));
+  return {
+    text: draft.text.value,
+    public: draft.public.value,
+    categoryId: draft.categoryId.value,
+    internalNotes: draft.internalNotes.value,
+    answer_parts: parts.map(({ uuid, text }) => ({ id: uuid, text })),
+    // ANY's first argument is a count; all other integers are answer references.
+    answerEvaluationExpression: draft.answerEvaluationExpression.value.replace(
+      /\d+/g,
+      (id, offset: number, expression: string) =>
+        /ANY\s*\(\s*$/i.test(expression.slice(0, offset))
+          ? id
+          : (ids.get(Number(id)) ?? id),
+    ),
+  };
+}
