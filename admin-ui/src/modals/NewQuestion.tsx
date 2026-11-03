@@ -3,7 +3,6 @@ import {
   Button,
   Divider,
   Group,
-  Paper,
   Select,
   Stack,
   Text,
@@ -129,7 +128,7 @@ function logicError(tokens: AnswerToken[], parts: AnswerPart[]): string | null {
 export const NewQuestion = () => {
   const [text, setText] = useState("");
   const [isPublic, setIsPublic] = useState(false);
-  const [categories, setCategories] = useState<QuestionCategory[]>([]);
+  const [categories] = useState<QuestionCategory[]>([]);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [categorySearch, setCategorySearch] = useState("");
   const newCategoryName = categorySearch.trim();
@@ -151,7 +150,10 @@ export const NewQuestion = () => {
   const [submitted, setSubmitted] = useState(false);
   const expressionError = logicError(tokens, answerParts);
 
-  const onSubmit = (draft: NewQuestionDraft) => {};
+  const onSubmit = (draft: NewQuestionDraft) => {
+    // Persistence will be connected when the question form uses the API.
+    void draft;
+  };
 
   return (
     <form

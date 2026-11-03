@@ -29,11 +29,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import classes from "./questions.module.css";
-import {
-  NewQuestion,
-  type NewQuestionDraft,
-  type QuestionCategory,
-} from "../modals/NewQuestion";
+import { NewQuestion } from "../modals/NewQuestion";
 import { modals } from "@mantine/modals";
 
 type QuestionRow = {
