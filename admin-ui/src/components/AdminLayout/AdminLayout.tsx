@@ -1,12 +1,8 @@
-import type { ReactNode } from "react";
+import type { AdminLayoutProps } from "@/types/layout";
 import { AppShell, Burger, Group, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { NavbarSimple } from "../NavbarSimple/NavbarSimple";
-import { AccountActions } from "../../auth/AdminAuth";
-
-type AdminLayoutProps = {
-  children: ReactNode;
-};
+import { NavbarSimple } from "@/components/NavbarSimple/NavbarSimple";
+import { AccountActions } from "@/auth/AdminAuth";
 
 export function AdminLayout({ children }: AdminLayoutProps) {
   const [opened, { toggle, close }] = useDisclosure();

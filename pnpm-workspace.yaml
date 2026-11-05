@@ -3,11 +3,13 @@ packages:
   - admin-ui
   - public-ui
   - database
-allowBuilds:
-  esbuild: true
 permissions:
+  "@scarf/scarf":
+    build: true
   drizzle-kit:
     skills: true
+  esbuild:
+    build: true
 skills:
   dirs:
     - .agents/skills

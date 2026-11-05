@@ -1,3 +1,10 @@
+import type {
+  AnswerToken,
+  Option,
+  CursorMenu,
+  AnswerTokenResult,
+  AnswerLogicEditorProps,
+} from "@/types/answer-logic";
 import { useEffect, useId, useRef, useState } from "react";
 import { Input, Paper, Text, UnstyledButton } from "@mantine/core";
 import { RichTextEditor } from "@mantine/tiptap";
@@ -5,14 +12,8 @@ import { Node, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/react";
 import type { JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { formatAnswerLogic } from "./formatAnswerLogic";
-import classes from "./AnswerLogicEditor.module.css";
-
-export type AnswerPart = { id: string; text: string };
-export type AnswerToken =
-  | { type: "part"; partId: string }
-  | { type: "operator"; value: "AND" | "OR" | "ANY" | "(" | ")" | "," }
-  | { type: "integer"; value: number };
+import { formatAnswerLogic } from "@/components/AnswerLogicEditor/formatAnswerLogic";
+import classes from "@/components/AnswerLogicEditor/AnswerLogicEditor.module.css";
 
 const PartReference = Node.create({
   name: "answerPart",
@@ -61,25 +62,7 @@ const extensions = [
   PartReference,
 ];
 
-type Option = {
-  value: string;
-  label: string;
-  description: string;
-  partId?: string;
-};
-type CursorMenu = {
-  from: number;
-  to: number;
-  query: string;
-  left: number;
-  top: number;
-  above: boolean;
-};
-
-function readTokens(editor: Editor): {
-  tokens: AnswerToken[];
-  error: string | null;
-} {
+function readTokens(editor: Editor): AnswerTokenResult {
   const tokens: AnswerToken[] = [];
   let error: string | null = null;
   editor.state.doc.descendants((node) => {
@@ -114,13 +97,7 @@ export function AnswerLogicEditor({
   disabled = false,
   error,
   onChange,
-}: {
-  parts: (AnswerPart & { label: string })[];
-  initialExpression?: string;
-  disabled?: boolean;
-  error: string | null;
-  onChange: (tokens: AnswerToken[], error: string | null) => void;
-}) {
+}: AnswerLogicEditorProps) {
   const id = useId();
   const wrapper = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<CursorMenu | null>(null);

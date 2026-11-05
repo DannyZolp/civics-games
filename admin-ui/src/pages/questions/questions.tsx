@@ -1,3 +1,8 @@
+import type {
+  QuestionPage,
+  OpenQuestionFormOptions,
+} from "@/types/question-bank";
+import type { Category, Question } from "@/types/questions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
@@ -39,27 +44,16 @@ import {
   questionLevels,
   searchQuestions,
   writeJson,
-  type Category,
-  type Question,
-  type QuestionInput,
-} from "../api/questions";
-import { NewQuestion } from "../modals/NewQuestion";
-import { EditQuestion } from "../modals/EditQuestion";
-import { ViewQuestion } from "../modals/ViewQuestion";
-import type { QuestionFormProps } from "../modals/QuestionForm";
-import { ImportQuestion } from "../modals/ImportQuestion";
-import classes from "./questions.module.css";
+} from "@/api/questions";
+import { NewQuestion } from "@/modals/NewQuestion/NewQuestion";
+import { EditQuestion } from "@/modals/EditQuestion/EditQuestion";
+import { ViewQuestion } from "@/modals/ViewQuestion/ViewQuestion";
+import type { NewQuestionProps } from "@/types/new-question";
+import { ImportQuestion } from "@/modals/ImportQuestion/ImportQuestion";
+import classes from "@/pages/questions/questions.module.css";
 
 const modalId = "question-bank";
 const difficultyLabels = { low: "Low", medium: "Medium", hard: "Hard" };
-
-type QuestionPage = {
-  key: string;
-  rows: Question[];
-  nextCursor: string | null;
-  hasMore: boolean;
-  error?: string;
-};
 
 export function QuestionBank() {
   const [search, setSearch] = useState("");
@@ -213,12 +207,8 @@ export function QuestionBank() {
     title,
     input,
     questionId,
-  }: {
-    title: string;
-    input?: QuestionInput;
-    questionId?: string;
-  }) {
-    const formProps: QuestionFormProps = {
+  }: OpenQuestionFormOptions) {
+    const formProps: NewQuestionProps = {
       categories: categories ?? [],
       onCancel: () => modals.close(modalId),
       onBusyChange: (busy) =>
@@ -260,7 +250,6 @@ export function QuestionBank() {
           <NewQuestion
             {...formProps}
             key={crypto.randomUUID()}
-            layout="stepper"
             initialValues={input}
           />
         ),

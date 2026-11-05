@@ -1,10 +1,14 @@
+import type {
+  AnswerLogicTextEdit,
+  AnswerLogicFormatToken,
+} from "@/types/answer-logic";
 import type { Transaction } from "@tiptap/pm/state";
 
 export function formatAnswerLogic(
   transaction: Transaction,
   keepTrailingSpace = false,
 ): boolean {
-  const edits: { from: number; to: number; text: string }[] = [];
+  const edits: AnswerLogicTextEdit[] = [];
   const replaceText = (from: number, to: number, text: string) => {
     if (transaction.doc.textBetween(from, to) !== text)
       edits.push({ from, to, text });
@@ -12,7 +16,7 @@ export function formatAnswerLogic(
 
   transaction.doc.descendants((node, position) => {
     if (!node.isTextblock) return;
-    const tokens: { from: number; to: number; value: string }[] = [];
+    const tokens: AnswerLogicFormatToken[] = [];
     node.forEach((child, offset) => {
       const start = position + 1 + offset;
       if (child.isText) {

@@ -6,9 +6,9 @@ import { MantineProvider, Stack, Text, Title } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
 import { ModalsProvider } from "@mantine/modals";
 import { Link, Route, Switch } from "wouter";
-import { AdminLayout } from "./components/AdminLayout/AdminLayout";
-import { QuestionBank } from "./pages/questions";
-import { AdminAuth } from "./auth/AdminAuth";
+import { AdminLayout } from "@/components/AdminLayout/AdminLayout";
+import { QuestionBank } from "@/pages/questions/questions";
+import { AdminAuth } from "@/auth/AdminAuth";
 
 export default function App() {
   return (

@@ -1,11 +1,11 @@
+import type {
+  ImportDraft,
+  ImportResult,
+  ImportProgress,
+} from "@/types/question-import";
+import type { ImportedQuestion } from "@/types/questions";
 import Papa from "papaparse";
-import {
-  importedQuestionInput,
-  writeJson,
-  type ImportedQuestion,
-  type QuestionInput,
-  type QuestionFieldNotes,
-} from "./questions";
+import { importedQuestionInput, writeJson } from "@/api/questions";
 
 export function csvQuestionSources(csv: string): string[] {
   const parsed = Papa.parse<string[]>(csv, {
@@ -31,20 +31,6 @@ export function csvQuestionSources(csv: string): string[] {
     return `Import the single question in this CSV record. The first row contains column headers.\n\n${Papa.unparse([headers, row])}`;
   });
 }
-
-export type ImportDraft = {
-  input: QuestionInput;
-  notes: QuestionFieldNotes;
-  newCategory: string | null;
-};
-export type ImportResult =
-  | { draft: ImportDraft; error?: never }
-  | { error: string; draft?: never };
-export type ImportProgress = {
-  index: number;
-  skipped: number;
-  result?: ImportResult;
-};
 
 export async function prepareQuestion(
   markdown: string,

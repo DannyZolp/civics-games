@@ -1,3 +1,6 @@
+import type { QuestionInput } from "@/types/questions";
+import type { AnswerPart, AnswerToken } from "@/types/answer-logic";
+import type { EditQuestionProps } from "@/types/edit-question";
 import { useId, useRef, useState } from "react";
 import {
   Button,
@@ -10,24 +13,14 @@ import {
   Select,
   Slider,
   Stack,
-  Stepper,
   Tabs,
   Text,
   Textarea,
   TextInput,
 } from "@mantine/core";
 import { IconLock, IconWorld } from "@tabler/icons-react";
-import {
-  AnswerLogicEditor,
-  type AnswerPart,
-  type AnswerToken,
-} from "../components/AnswerLogicEditor/AnswerLogicEditor";
-import {
-  questionLevels,
-  type Category,
-  type QuestionInput,
-  type QuestionFieldNotes,
-} from "../api/questions";
+import { AnswerLogicEditor } from "@/components/AnswerLogicEditor/AnswerLogicEditor";
+import { questionLevels } from "@/api/questions";
 import { notifications } from "@mantine/notifications";
 
 const difficultyLabels = ["Low", "Medium", "Hard"];
@@ -148,23 +141,7 @@ function logicError(tokens: AnswerToken[], parts: AnswerPart[]): string | null {
   }
 }
 
-export type QuestionFormProps = {
-  layout?: "single-page" | "stepper" | "tabs";
-  submitLabel?: string;
-  initialValues?: QuestionInput;
-  initialNewCategory?: string | null;
-  fieldNotes?: QuestionFieldNotes;
-  categories: Category[];
-  onBusyChange: (busy: boolean) => void;
-  onSubmit: (question: QuestionInput) => Promise<void>;
-  onCreateCategory: (name: string) => Promise<Category>;
-  onCancel: () => void;
-  onSkip?: () => void;
-};
-
-export function QuestionForm({
-  layout = "single-page",
-  submitLabel = "Create Question",
+export function EditQuestion({
   initialValues,
   initialNewCategory = null,
   fieldNotes = {},
@@ -173,14 +150,9 @@ export function QuestionForm({
   onSubmit,
   onCreateCategory,
   onCancel,
-  onSkip,
-}: QuestionFormProps) {
+}: EditQuestionProps) {
   const id = useId();
-  const isStepper = layout === "stepper";
-  const isTabbed = layout === "tabs";
-  const isSectioned = isStepper || isTabbed;
   const [activeStep, setActiveStep] = useState(0);
-  const [attemptedSteps, setAttemptedSteps] = useState<boolean[]>([]);
   const panels = useRef<(HTMLDivElement | null)[]>([]);
   const [text, setText] = useState(initialValues?.text ?? "");
   const [isPublic, setIsPublic] = useState(initialValues?.public ?? false);
@@ -221,7 +193,7 @@ export function QuestionForm({
     (initialValues?.answer_parts.length ?? 0) > 1 ||
     (initialValues?.answerEvaluationExpression.trim() &&
       initialValues.answerEvaluationExpression.trim().toLowerCase() !==
-        initialValues.answer_parts[0]?.id.toLowerCase()) ||
+      initialValues.answer_parts[0]?.id.toLowerCase()) ||
     fieldNotes.answerEvaluationExpression,
   );
   const [multipart, setMultipart] = useState(initiallyMultipart);
@@ -253,14 +225,13 @@ export function QuestionForm({
       multipart && tokens === null
         ? (editorInitialExpression ?? "")
         : answerTokens
-            .map((token) => (token.type === "part" ? token.partId : token.value))
-            .join(" "),
+          .map((token) => (token.type === "part" ? token.partId : token.value))
+          .join(" "),
     internalNotes: internalNotes.trim() || null,
     internalDifficulty,
     internalDevelopingStoryRisk,
   };
   const unchanged =
-    isTabbed &&
     initialValues !== undefined &&
     !pendingCategoryName &&
     !editorError &&
@@ -269,13 +240,11 @@ export function QuestionForm({
   const invalidSteps = [
     !text.trim(),
     answerParts.length === 0 ||
-      answerParts.some((part) => !part.text.trim()) ||
-      Boolean(expressionError || (multipart && editorError)),
+    answerParts.some((part) => !part.text.trim()) ||
+    Boolean(expressionError || (multipart && editorError)),
     categoryId !== null &&
-      !categoryOptions.some((category) => category.id === categoryId),
+    !categoryOptions.some((category) => category.id === categoryId),
   ];
-  const showErrors = (step: number) =>
-    isStepper ? attemptedSteps[step] : submitted;
 
   function restoreSingleAnswer(answer: AnswerPart) {
     setParts([answer]);
@@ -294,27 +263,14 @@ export function QuestionForm({
       const panel = panels.current[step];
       const invalid = focusError
         ? panel?.querySelector<HTMLElement>(
-            'input[aria-invalid="true"], textarea[aria-invalid="true"], [contenteditable="true"][aria-invalid="true"]',
-          )
+          'input[aria-invalid="true"], textarea[aria-invalid="true"], [contenteditable="true"][aria-invalid="true"]',
+        )
         : null;
       const firstInput = panel?.querySelector<HTMLElement>(
         'input:not([type="hidden"]), textarea, [contenteditable="true"]',
       );
       (invalid ?? firstInput)?.focus();
     });
-  }
-
-  function nextStep() {
-    if (busy || pending.current) return;
-    setAttemptedSteps((current) => {
-      const next = [...current];
-      next[activeStep] = true;
-      return next;
-    });
-    goToStep(
-      invalidSteps[activeStep] ? activeStep : activeStep + 1,
-      invalidSteps[activeStep],
-    );
   }
 
   function fieldError(field: keyof QuestionInput, validation?: string | null) {
@@ -367,36 +323,22 @@ export function QuestionForm({
       label: "Question",
       content: (
         <>
-          {isSectioned ? (
-            <Textarea
-              label="Question"
-              placeholder="What are the three branches of government?"
-              withAsterisk
-              autosize
-              minRows={3}
-              data-autofocus
-              value={text}
-              onChange={(event) => setText(event.currentTarget.value)}
-              error={fieldError(
-                "text",
-                showErrors(0) && !text.trim()
-                  ? "Enter a question."
-                  : undefined,
-              )}
-            />
-          ) : (
-            <TextInput
-              label="Question"
-              placeholder="What are the three branches of government?"
-              withAsterisk
-              value={text}
-              onChange={(event) => setText(event.currentTarget.value)}
-              error={fieldError(
-                "text",
-                submitted && !text.trim() ? "Enter a question." : undefined,
-              )}
-            />
-          )}
+          <Textarea
+            label="Question"
+            placeholder="What are the three branches of government?"
+            withAsterisk
+            autosize
+            minRows={3}
+            data-autofocus
+            value={text}
+            onChange={(event) => setText(event.currentTarget.value)}
+            error={fieldError(
+              "text",
+              submitted && !text.trim()
+                ? "Enter a question."
+                : undefined,
+            )}
+          />
         </>
       ),
     },
@@ -504,11 +446,11 @@ export function QuestionForm({
                       }
                     }}
                     error={
-                      showErrors(1) &&
-                      !part.text.trim() &&
-                      (!multipart ||
-                        index < parts.length - 1 ||
-                        answerParts.length === 0)
+                      submitted &&
+                        !part.text.trim() &&
+                        (!multipart ||
+                          index < parts.length - 1 ||
+                          answerParts.length === 0)
                         ? "Enter answer text."
                         : Boolean(fieldNotes.answer_parts)
                     }
@@ -553,7 +495,7 @@ export function QuestionForm({
                 error={
                   fieldError(
                     "answerEvaluationExpression",
-                    showErrors(1) ? editorError || expressionError : null,
+                    submitted ? editorError || expressionError : null,
                   ) ?? null
                 }
                 onChange={(nextTokens, error) => {
@@ -581,19 +523,19 @@ export function QuestionForm({
               })),
               ...(pendingCategoryName
                 ? [
-                    {
-                      value: "__new_category__",
-                      label: pendingCategoryName,
-                    },
-                  ]
+                  {
+                    value: "__new_category__",
+                    label: pendingCategoryName,
+                  },
+                ]
                 : []),
               ...(canCreateCategory
                 ? [
-                    {
-                      value: "__create_category__",
-                      label: `Create new category “${newCategoryName}”`,
-                    },
-                  ]
+                  {
+                    value: "__create_category__",
+                    label: `Create new category “${newCategoryName}”`,
+                  },
+                ]
                 : []),
             ]}
             value={pendingCategoryName ? "__new_category__" : categoryId}
@@ -601,7 +543,7 @@ export function QuestionForm({
             onSearchChange={setCategorySearch}
             error={fieldError(
               "categoryId",
-              showErrors(2) &&
+              submitted &&
                 categoryId !== null &&
                 !categoryOptions.some(
                   (category) => category.id === categoryId,
@@ -634,7 +576,7 @@ export function QuestionForm({
             clearable
           />
           <Grid>
-            <Grid.Col span={isSectioned ? { base: 12, xs: 4 } : 4}>
+            <Grid.Col span={{ base: 12, xs: 4 }}>
               <Input.Wrapper
                 id={`${id}-difficulty`}
                 label="Difficulty"
@@ -670,14 +612,14 @@ export function QuestionForm({
                   <Text size="sm" c="dimmed">
                     {
                       difficultyLabels[
-                        questionLevels.indexOf(internalDifficulty)
+                      questionLevels.indexOf(internalDifficulty)
                       ]
                     }
                   </Text>
                 </Group>
               </Input.Wrapper>
             </Grid.Col>
-            <Grid.Col span={isSectioned ? { base: 12, xs: 8 } : 8}>
+            <Grid.Col span={{ base: 12, xs: 8 }}>
               <Input.Wrapper
                 id={`${id}-story-risk`}
                 label={`"Developing Story" Risk`}
@@ -727,7 +669,7 @@ export function QuestionForm({
               setInternalNotes(event.currentTarget.value)
             }
           />
-          {isSectioned && <Group>{visibilityControl}</Group>}
+          <Group>{visibilityControl}</Group>
         </Stack>
       ),
     },
@@ -738,15 +680,10 @@ export function QuestionForm({
       onSubmit={async (event) => {
         event.preventDefault();
         if (busy || pending.current || unchanged) return;
-        if (isStepper && activeStep < 2) {
-          nextStep();
-          return;
-        }
         setSubmitted(true);
-        if (isStepper) setAttemptedSteps([true, true, true]);
         const invalidStep = invalidSteps.findIndex(Boolean);
         if (invalidStep !== -1) {
-          if (isSectioned) goToStep(invalidStep, true);
+          goToStep(invalidStep, true);
           return;
         }
         setPending(true);
@@ -790,120 +727,55 @@ export function QuestionForm({
     >
       <Fieldset disabled={busy} variant="unstyled">
         <Stack gap="lg">
-          {isStepper && (
-            <Stepper
-              active={activeStep}
-              size="sm"
-              labelPosition="bottom"
-              allowNextStepsSelect={false}
-              onStepClick={(step) => {
-                if (step < activeStep) goToStep(step);
-              }}
-            >
-              <Stepper.Step label="Question" disabled={busy} />
-              <Stepper.Step label="Answers" disabled={busy} />
-              <Stepper.Step label="Metadata" disabled={busy} />
-            </Stepper>
-          )}
-          {isStepper && activeStep > 0 && (
-            <Text
-              c="dimmed"
-              size="sm"
-              ta={"center"}
-              style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
-            >
-              {text}
-            </Text>
-          )}
           {/* Keep the editor mounted, including its unfinished text and undo history. */}
-          {isTabbed ? (
-            <Tabs
-              value={sections[activeStep].value}
-              onChange={(value) => {
-                const index = sections.findIndex(
-                  (section) => section.value === value,
-                );
-                if (index !== -1 && !pending.current) setActiveStep(index);
-              }}
-              keepMounted
-              keepMountedMode="display-none"
-            >
-              <Tabs.List grow aria-label="Question sections">
-                {sections.map((section, index) => (
-                  <Tabs.Tab
-                    key={section.value}
-                    value={section.value}
-                    disabled={busy}
-                    color={submitted && invalidSteps[index] ? "red" : undefined}
-                  >
-                    {section.label}
-                  </Tabs.Tab>
-                ))}
-              </Tabs.List>
+          <Tabs
+            value={sections[activeStep].value}
+            onChange={(value) => {
+              const index = sections.findIndex(
+                (section) => section.value === value,
+              );
+              if (index !== -1 && !pending.current) setActiveStep(index);
+            }}
+            keepMounted
+            keepMountedMode="display-none"
+          >
+            <Tabs.List grow aria-label="Question sections">
               {sections.map((section, index) => (
-                <Tabs.Panel
+                <Tabs.Tab
                   key={section.value}
                   value={section.value}
-                  pt="lg"
-                  ref={(node) => {
-                    panels.current[index] = node;
-                  }}
+                  disabled={busy}
+                  color={submitted && invalidSteps[index] ? "red" : undefined}
                 >
-                  {section.content}
-                </Tabs.Panel>
+                  {section.label}
+                </Tabs.Tab>
               ))}
-            </Tabs>
-          ) : (
-            sections.map((section, index) => (
-              <div
+            </Tabs.List>
+            {sections.map((section, index) => (
+              <Tabs.Panel
                 key={section.value}
+                value={section.value}
+                pt="lg"
                 ref={(node) => {
                   panels.current[index] = node;
                 }}
-                hidden={isStepper && activeStep !== index}
               >
-                {!isStepper && index === 2 && (
-                  <Divider label="Metadata" labelPosition="left" mb="lg" />
-                )}
                 {section.content}
-              </div>
-            ))
-          )}
+              </Tabs.Panel>
+            ))}
+          </Tabs>
           <Group justify="flex-end">
-            {!isSectioned && visibilityControl}
-            {onSkip && (
-              <Button
-                type="button"
-                variant="default"
-                onClick={() => {
-                  if (!pending.current) onSkip();
-                }}
-              >
-                Skip question
-              </Button>
-            )}
-            {!isStepper && (
-              <Button
-                type="button"
-                variant="default"
-                onClick={() => {
-                  if (!pending.current) onCancel();
-                }}
-              >
-                Cancel
-              </Button>
-            )}
-            {isStepper && activeStep > 0 && (
-              <Button
-                type="button"
-                variant="default"
-                onClick={() => goToStep(activeStep - 1)}
-              >
-                Back
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="default"
+              onClick={() => {
+                if (!pending.current) onCancel();
+              }}
+            >
+              Cancel
+            </Button>
             <Button type="submit" loading={busy} disabled={unchanged}>
-              {isStepper && activeStep < 2 ? "Next" : submitLabel}
+              Save changes
             </Button>
           </Group>
         </Stack>

@@ -1,4 +1,4 @@
-import { userManager } from "./oidc";
+import { userManager } from "@/auth/oidc";
 
 /** Call the same-origin API with an access token. Paths start with /, e.g. /questions. */
 export async function apiFetch(

@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from "react";
+import type { AdminAuthProps } from "@/types/auth";
+import { useEffect } from "react";
 import {
   Alert,
   Button,
@@ -18,9 +19,9 @@ import {
   signinPath,
   signoutPath,
   userManager,
-} from "./oidc";
+} from "@/auth/oidc";
 
-function AuthScreen({ children }: { children: ReactNode }) {
+function AuthScreen({ children }: AdminAuthProps) {
   return (
     <Container size="xs" py="xl">
       <Paper withBorder radius="md" p="xl">
@@ -36,7 +37,7 @@ function AuthScreen({ children }: { children: ReactNode }) {
   );
 }
 
-function RequireSignIn({ children }: { children: ReactNode }) {
+function RequireSignIn({ children }: AdminAuthProps) {
   const auth = useAuth();
   const { events, removeUser, error } = auth;
 
@@ -103,7 +104,7 @@ function RequireSignIn({ children }: { children: ReactNode }) {
   );
 }
 
-export function AdminAuth({ children }: { children: ReactNode }) {
+export function AdminAuth({ children }: AdminAuthProps) {
   if (!userManager) {
     return (
       <AuthScreen>

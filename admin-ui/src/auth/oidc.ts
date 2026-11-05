@@ -1,3 +1,4 @@
+import type { SigninState } from "@/types/auth";
 import { UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
 
 export const signinPath = "/auth/callback";
@@ -50,7 +51,7 @@ export function returnPath(value: unknown): string {
 export function onSigninCallback(user: User | undefined) {
   // Silent callbacks notify the parent window; only redirect a completed login.
   if (!user) return;
-  const state = user.state as { returnTo?: unknown } | undefined;
+  const state = user.state as SigninState | undefined;
   window.history.replaceState({}, document.title, returnPath(state?.returnTo));
   window.dispatchEvent(new PopStateEvent("popstate"));
 }

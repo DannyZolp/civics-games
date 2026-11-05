@@ -1,15 +1,12 @@
+import type { NavbarSimpleProps } from "@/types/layout";
 import { IconLayoutDashboard, IconQuestionMark } from "@tabler/icons-react";
 import { Link, useLocation } from "wouter";
-import classes from "./NavbarSimple.module.css";
+import classes from "@/components/NavbarSimple/NavbarSimple.module.css";
 
 const links = [
   { href: "/", label: "Dashboard", icon: IconLayoutDashboard },
   { href: "/questions", label: "Question Bank", icon: IconQuestionMark },
 ];
-
-type NavbarSimpleProps = {
-  onNavigate: () => void;
-};
 
 export function NavbarSimple({ onNavigate }: NavbarSimpleProps) {
   const [location] = useLocation();

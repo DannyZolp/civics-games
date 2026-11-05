@@ -7,8 +7,8 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import type { Question } from "../api/questions";
-import { evaluateAnswerLogic } from "../components/AnswerLogicEditor/evaluateAnswerLogic";
+import type { ViewQuestionProps } from "@/types/view-question";
+import { evaluateAnswerLogic } from "@/components/AnswerLogicEditor/evaluateAnswerLogic";
 
 const difficultyLabels = { low: "Low", medium: "Medium", hard: "Hard" };
 const riskLabels = { low: "Low", medium: "Medium", hard: "High" };
@@ -16,10 +16,7 @@ const riskLabels = { low: "Low", medium: "Medium", hard: "High" };
 export function ViewQuestion({
   question,
   categoryName,
-}: {
-  question: Question;
-  categoryName: string;
-}) {
+}: ViewQuestionProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const multipart = question.answer_parts.length > 1;
   const fulfilled = multipart
