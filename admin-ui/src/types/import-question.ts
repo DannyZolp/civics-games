@@ -12,11 +12,23 @@ export type ImportQuestionFormProps = {
   onSkip?: () => void;
 };
 
-export type ImportQuestionProps = {
+export type ImportQuestionReviewProps = {
+  source: string | File;
   categories: Category[];
   onCreateCategory: (name: string) => Promise<Category>;
   onSaved: () => void;
   onBusyChange: (busy: boolean) => void;
-  onTextInputOpenChange: (opened: boolean) => void;
+  onCancel: () => void;
+};
+
+export type ImportQuestionProps = {
+  onTextInput: () => void;
+  onFileSelected: (file: File) => void;
+};
+
+export type ImportQuestionTextProps = {
+  initialText: string;
+  onTextChange: (text: string) => void;
+  onSubmit: (text: string) => void;
   onCancel: () => void;
 };

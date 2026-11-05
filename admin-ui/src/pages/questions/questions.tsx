@@ -50,9 +50,12 @@ import { EditQuestion } from "@/modals/EditQuestion/EditQuestion";
 import { ViewQuestion } from "@/modals/ViewQuestion/ViewQuestion";
 import type { NewQuestionProps } from "@/types/new-question";
 import { ImportQuestion } from "@/modals/ImportQuestion/ImportQuestion";
+import { ImportQuestionText } from "@/modals/ImportQuestion/ImportQuestionText";
+import { ImportQuestionReview } from "@/modals/ImportQuestion/ImportQuestionReview";
 import classes from "@/pages/questions/questions.module.css";
 
 const modalId = "question-bank";
+const importTextModalId = "question-bank-import-text";
 const difficultyLabels = { low: "Low", medium: "Medium", hard: "Hard" };
 
 export function QuestionBank() {
@@ -186,6 +189,7 @@ export function QuestionBank() {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      modals.close(importTextModalId);
       modals.close(modalId);
     };
   }, []);
@@ -268,11 +272,63 @@ export function QuestionBank() {
 
   function openImport() {
     let imported = 0;
+    // Keep the draft outside modal content, which the manager unmounts between layers.
+    let markdown = "";
+
+    function openReview(source: string | File) {
+      modals.updateModal({
+        modalId,
+        closeOnClickOutside: false,
+        children: (
+          <ImportQuestionReview
+            key={crypto.randomUUID()}
+            source={source}
+            categories={categories ?? []}
+            onCreateCategory={createCategory}
+            onSaved={() => {
+              imported += 1;
+            }}
+            onBusyChange={(busy) =>
+              modals.updateModal({
+                modalId,
+                closeOnEscape: !busy,
+                withCloseButton: !busy,
+              })
+            }
+            onCancel={() => modals.close(modalId)}
+          />
+        ),
+      });
+    }
+
+    function openTextInput() {
+      modals.open({
+        modalId: importTextModalId,
+        title: "Input Question Text",
+        size: "lg",
+        closeOnClickOutside: false,
+        children: (
+          <ImportQuestionText
+            key={crypto.randomUUID()}
+            initialText={markdown}
+            onTextChange={(text) => {
+              markdown = text;
+            }}
+            onSubmit={(text) => {
+              openReview(text);
+              modals.close(importTextModalId);
+            }}
+            onCancel={() => modals.close(importTextModalId)}
+          />
+        ),
+      });
+    }
+
     modals.open({
       modalId,
       title: "Import questions",
       size: "lg",
-      closeOnClickOutside: false,
+      closeOnClickOutside: true,
       onClose: () => {
         if (!imported) return;
         notifications.show({
@@ -285,27 +341,8 @@ export function QuestionBank() {
       },
       children: (
         <ImportQuestion
-          key={crypto.randomUUID()}
-          onTextInputOpenChange={(opened) =>
-            modals.updateModal({
-              modalId,
-              trapFocus: !opened,
-              closeOnEscape: !opened,
-            })
-          }
-          categories={categories ?? []}
-          onCreateCategory={createCategory}
-          onSaved={() => {
-            imported += 1;
-          }}
-          onBusyChange={(busy) =>
-            modals.updateModal({
-              modalId,
-              closeOnEscape: !busy,
-              withCloseButton: !busy,
-            })
-          }
-          onCancel={() => modals.close(modalId)}
+          onTextInput={openTextInput}
+          onFileSelected={openReview}
         />
       ),
     });
