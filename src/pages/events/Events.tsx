@@ -3,7 +3,9 @@ import {
   Anchor,
   Button,
   Group,
-  Paper,
+  Menu,
+  Modal,
+  TextInput,
   SimpleGrid,
   Stack,
   Text,
@@ -13,6 +15,8 @@ import {
   IconActivity,
   IconArrowRight,
   IconCalendarEvent,
+  IconChevronDown,
+  IconFolderPlus,
   IconPlus,
 } from "@tabler/icons-react";
 import { Link } from "wouter";
@@ -24,20 +28,23 @@ import {
   useLiveMatchup,
 } from "@/hooks/events/useLiveEvents";
 import { useWrite } from "@/hooks/useWrite";
-import { displayDate, eventStatus } from "./eventDetails";
+import { createCompetition } from "@/api/competitions/seasons";
+import { EventFolders } from "./EventFolders";
+import { eventStatus } from "./eventDetails";
 import type { HostedEvent } from "@/types/events";
 import { EventWorkspace } from "./EventWorkspace";
 import { CreateEvent } from "./CreateEvent";
-import { EventStatus } from "./EventStatus";
 import { MatchMonitor } from "./MatchMonitor";
 import classes from "./events.module.css";
 
 export function Events() {
   const query = useLiveEventList();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<"season" | "event">();
+  const [name, setName] = useState("");
+  const { write, busy } = useWrite(query.refresh);
   if (!query.data) return <QueryStatus {...query} />;
-  const events = query.data.filter(
-    (entry) => !entry.savedToSeason || eventStatus(entry) !== "Finished",
+  const events = query.data.events.filter(
+    (entry) => !entry.published || eventStatus(entry) !== "Finished",
   );
   const live = events.flatMap((entry) =>
     entry.matches
@@ -52,15 +59,36 @@ export function Events() {
           <div>
             <Title>Events</Title>
             <Text c="dimmed" mt="xs">
-              Manage rounds, assign teams, and follow matchups as they happen.
+              Drag events into a season or keep them at the top level.
             </Text>
           </div>
-          <Button
-            leftSection={<IconPlus size={16} aria-hidden="true" />}
-            onClick={() => setCreating(true)}
-          >
-            Create
-          </Button>
+          <Menu position="bottom-end">
+            <Menu.Target>
+              <Button
+                leftSection={<IconPlus size={16} aria-hidden="true" />}
+                rightSection={<IconChevronDown size={14} aria-hidden="true" />}
+              >
+                Create
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item
+                leftSection={<IconFolderPlus size={16} />}
+                onClick={() => {
+                  setName("");
+                  setCreating("season");
+                }}
+              >
+                New Season
+              </Menu.Item>
+              <Menu.Item
+                leftSection={<IconCalendarEvent size={16} />}
+                onClick={() => setCreating("event")}
+              >
+                New Event
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
         </Group>
       </Stack>
       {live.length > 0 && (
@@ -104,37 +132,55 @@ export function Events() {
           </SimpleGrid>
         </section>
       )}
-      <Stack component="section" aria-label="All events" gap="sm">
-        {events.map((entry) => (
-          <Paper key={entry.id} withBorder p="md" radius="md">
-            <Group justify="space-between">
-              <Group wrap="nowrap">
-                <div className={classes.calendar}>
-                  <IconCalendarEvent size={25} />
-                </div>
-                <div>
-                  <Anchor fw={650} component={Link} href={`/events/${entry.id}`}>
-                    {entry.name}
-                  </Anchor>
-                  <Text size="sm" c="dimmed">
-                    {[displayDate(entry.date), entry.venue].filter(Boolean).join(" · ")}
-                  </Text>
-                </div>
+      <EventFolders
+        seasons={query.data.seasons}
+        events={events}
+        write={write}
+        busy={busy}
+      />
+      {creating === "event" && (
+        <CreateEvent refresh={query.refresh} onClose={() => setCreating(undefined)} />
+      )}
+      {creating === "season" && (
+        <Modal
+          opened
+          centered
+          title="New Season"
+          onClose={() => {
+            if (!busy) setCreating(undefined);
+          }}
+        >
+          <form
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (name.trim() && (await write(() => createCompetition(name))))
+                setCreating(undefined);
+            }}
+          >
+            <Stack>
+              <TextInput
+                label="Season name"
+                data-autofocus
+                required
+                value={name}
+                onChange={(e) => setName(e.currentTarget.value)}
+              />
+              <Group justify="flex-end">
+                <Button
+                  variant="default"
+                  disabled={busy}
+                  onClick={() => setCreating(undefined)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" loading={busy} disabled={!name.trim()}>
+                  Create season
+                </Button>
               </Group>
-              <Group gap="md">
-                <Text size="sm">
-                  {entry.roundCount ?? 1}{" "}
-                  {(entry.roundCount ?? 1) === 1 ? "round" : "rounds"} ·{" "}
-                  {entry.teams.length} teams
-                </Text>
-                <EventStatus status={eventStatus(entry)} />
-              </Group>
-            </Group>
-          </Paper>
-        ))}
-        {!events.length && <Text c="dimmed">No events yet.</Text>}
-      </Stack>
-      {creating && <CreateEvent onClose={() => setCreating(false)} />}
+            </Stack>
+          </form>
+        </Modal>
+      )}
     </Stack>
   );
 }

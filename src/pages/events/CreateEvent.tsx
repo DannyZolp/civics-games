@@ -9,16 +9,20 @@ import {
   Stack,
   TextInput,
 } from "@mantine/core";
-import { useLocation } from "wouter";
 import { listTeams } from "@/api/events/roster";
 import { createEvent } from "@/api/events/events";
 import { useQuery } from "@/hooks/useQuery";
 import { useWrite } from "@/hooks/useWrite";
 import { QueryStatus } from "@/components/QueryStatus";
 
-export function CreateEvent({ onClose }: { onClose: () => void }) {
-  const [, navigate] = useLocation();
-  const { write, busy } = useWrite();
+export function CreateEvent({
+  onClose,
+  refresh,
+}: {
+  onClose: () => void;
+  refresh: () => Promise<void>;
+}) {
+  const { write, busy } = useWrite(refresh);
   const query = useQuery(listTeams);
   const [name, setName] = useState("");
   const [date, setDate] = useState("");
@@ -37,7 +41,14 @@ export function CreateEvent({ onClose }: { onClose: () => void }) {
     rounds >= 1 &&
     rounds <= 100;
   return (
-    <Modal opened centered onClose={onClose} title="Create event">
+    <Modal
+      opened
+      centered
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title="Create event"
+    >
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -45,12 +56,12 @@ export function CreateEvent({ onClose }: { onClose: () => void }) {
           const id = crypto.randomUUID();
           if (await write(() => createEvent({ id, name, date, venue, rounds, teams }))) {
             onClose();
-            navigate("/events/" + id);
           }
         }}
       >
         <Stack>
           <TextInput
+            data-autofocus
             label="Event name"
             placeholder="e.g. Spring Regional"
             required
@@ -88,7 +99,7 @@ export function CreateEvent({ onClose }: { onClose: () => void }) {
             onChange={setTeams}
           />
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="default" disabled={busy} onClick={onClose}>
               Cancel
             </Button>
             <Button

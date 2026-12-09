@@ -120,16 +120,65 @@
   gap: 6px;
   color: #a9ecdc;
 }
-.calendar {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 46px;
-  height: 46px;
-  border-radius: 8px;
-  background: var(--mantine-color-blue-light);
-  color: var(--mantine-color-blue-light-color);
+.directory .seasonRow,
+.directory .eventRow {
+  display: flex;
+  cursor: auto;
 }
+
+.seasonCount {
+  flex: none;
+}
+
+.seasonContents {
+  margin-inline-start: var(--folder-indent);
+}
+
+.directory .eventRow {
+  padding-block: var(--mantine-spacing-xs);
+}
+
+.eventSummary {
+  flex: 1;
+  min-width: 0;
+}
+
+.eventSummary svg {
+  color: var(--mantine-primary-color-light-color);
+}
+
+.eventMeta {
+  margin-inline-start: 24px;
+}
+
+.directoryHandle {
+  flex: none;
+  cursor: grab;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .directory
+    li
+    > div:not(:hover, :focus-within)
+    > .directoryHandle:not([aria-expanded="true"]),
+  .eventRow:not(:hover, :focus-within) > .directoryHandle:not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+}
+
+.directory [data-edge="before"] {
+  box-shadow: inset 0 2px var(--mantine-primary-color-filled);
+}
+
+.directory [data-edge="after"] {
+  box-shadow: inset 0 -2px var(--mantine-primary-color-filled);
+}
+
+.moveMenu {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
 .scoreGrid {
   display: grid;
   grid-template-columns: 1fr 1fr;

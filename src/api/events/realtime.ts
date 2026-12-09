@@ -76,6 +76,7 @@ export function watchEventList(refresh: () => Promise<void>) {
       "teams",
       "event_rooms",
       "competition_results",
+      "competitions",
     ].map((table) => ({ table })),
     refresh,
   );

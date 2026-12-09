@@ -1,11 +1,12 @@
 import { useCallback, useEffect } from "react";
-import { getEvent, listEvents } from "@/api/events/events";
+import { getEvent } from "@/api/events/events";
+import { listEventDirectory } from "@/api/events/directory";
 import { getMatchup } from "@/api/events/matchups";
 import { watchEvent, watchEventList, watchMatchup } from "@/api/events/realtime";
 import { useQuery } from "../useQuery";
 
 export function useLiveEventList() {
-  const query = useQuery(listEvents);
+  const query = useQuery(listEventDirectory);
   const { refresh } = query;
   useEffect(() => watchEventList(refresh), [refresh]);
   return query;

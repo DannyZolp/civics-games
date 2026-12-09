@@ -2,17 +2,6 @@ import { database, result } from "../client";
 import { rows } from "../rows";
 import type { EventDetails, HostedEvent, RoundRules } from "@/types/events";
 
-export async function listEvents(signal: AbortSignal) {
-  const [records, results] = await Promise.all([
-    rows<{ event: HostedEvent }>("hosted_events", "event", "id", signal),
-    rows<{ event_id: string }>("competition_results", "event_id", "event_id", signal),
-  ]);
-  const saved = new Set(results.map((row) => row.event_id));
-  return records
-    .map(({ event }) => ({ ...event, savedToSeason: saved.has(event.id) }))
-    .sort((a, b) => b.date.localeCompare(a.date));
-}
-
 export async function getEvent(id: string, signal: AbortSignal) {
   const [record] = await rows<{ event: HostedEvent }>(
     "hosted_events",
