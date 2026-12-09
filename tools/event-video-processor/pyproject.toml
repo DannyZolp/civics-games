@@ -1,0 +1,26 @@
+[project]
+name = "event-video-processor"
+version = "0.1.0"
+description = "Upload event recordings and transcribe them locally"
+authors = [
+    { name = "Danny Zolp", email = "12878237+DannyZolp@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "faster-whisper>=1.2,<2",
+    "httpx>=0.27,<1",
+    "numpy>=2,<3",
+    "supabase>=2,<3",
+]
+
+[project.scripts]
+event-video-processor = "event_video_processor:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+format = [
+    "ruff==0.17.6",
+]

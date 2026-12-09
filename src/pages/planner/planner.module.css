@@ -1,0 +1,81 @@
+.page {
+  max-width: 1200px;
+}
+
+.heading {
+  overflow-wrap: anywhere;
+}
+
+.editableTitle {
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.editableTitle:hover,
+.editableTitle:focus-visible {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.15em;
+}
+
+.titleInput {
+  flex: 1 1 16rem;
+}
+
+.questions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.questionRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(2ch, max-content) auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: var(--mantine-spacing-xs);
+  padding-block: var(--mantine-spacing-sm);
+  background: var(--mantine-color-body);
+}
+
+.questionRow + .questionRow {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.questionRow[data-dragging] {
+  z-index: 1;
+  box-shadow: var(--mantine-shadow-sm);
+  background: var(--mantine-color-default-hover);
+}
+
+.questionNumber {
+  color: var(--mantine-color-dimmed);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.dragHandle {
+  touch-action: none;
+  cursor: grab;
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .questionRow:not(:hover, :focus-within, [data-dragging]) .dragHandle {
+    opacity: 0;
+  }
+}
+
+.questionText {
+  overflow-wrap: anywhere;
+}
+
+.questionActions {
+  grid-column: -2 / -1;
+}

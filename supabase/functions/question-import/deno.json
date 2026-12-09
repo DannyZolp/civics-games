@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "openai": "npm:openai@7.47.0",
+    "openai/helpers/zod": "npm:openai@7.47.0/helpers/zod",
+    "zod": "npm:zod@4.6.7",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.120.0"
+  }
+}

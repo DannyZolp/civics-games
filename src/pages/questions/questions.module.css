@@ -1,0 +1,131 @@
+.filterRange {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-xs);
+}
+
+@media (max-width: 36em) {
+  .filterRange {
+    grid-template-columns: 1fr;
+  }
+}
+
+.questionRow {
+  cursor: pointer;
+}
+
+.questionRow > td {
+  white-space: nowrap;
+}
+
+.questionText {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: inherit;
+  text-decoration: none;
+}
+
+.questionText:hover,
+.questionText:focus-visible {
+  text-decoration: underline;
+}
+
+.topicCell {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.topicPath {
+  min-width: 0;
+  font-size: var(--mantine-font-size-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topicReveal {
+  display: none;
+}
+
+.questionRow:hover .topicPath,
+.questionRow:focus-within .topicPath {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+}
+
+.categoryLink {
+  text-decoration: none;
+  color: var(--mantine-primary-color-filled);
+}
+
+.topicSeparator {
+  vertical-align: -1px;
+  color: var(--mantine-color-dimmed);
+}
+
+.categoryLink:hover,
+.categoryLink:focus-visible {
+  text-decoration: underline;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  font-size: inherit;
+  font-weight: inherit;
+  white-space: nowrap;
+}
+
+.questionActions {
+  opacity: 0;
+}
+
+.questionRow:hover .questionActions,
+.questionRow:focus-within .questionActions,
+.questionActions:focus-visible,
+.questionActions[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .topicReveal {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .questionActions {
+    opacity: 1;
+  }
+}
+
+.tableFooter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+}
+
+.pagination {
+  grid-column: 2;
+}
+
+.pageLimit {
+  grid-column: 3;
+  justify-self: end;
+}
+
+@media (max-width: 62em) {
+  .tableFooter {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .pagination,
+  .pageLimit {
+    grid-column: 1;
+    justify-self: center;
+  }
+}

@@ -1,0 +1,49 @@
+.branch {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 38px;
+  padding-inline-end: 4px;
+  border-radius: var(--mantine-radius-sm);
+  cursor: grab;
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--mantine-color-default-hover);
+}
+
+.grip {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+
+.topicName {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.rootDrop {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--mantine-spacing-xs);
+  border: 1px dashed var(--mantine-primary-color-filled);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  text-align: center;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.row[data-drop-target],
+.rootDrop[data-drop-target] {
+  background: var(--mantine-primary-color-light);
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}

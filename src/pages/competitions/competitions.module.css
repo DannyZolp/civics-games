@@ -1,0 +1,82 @@
+.seasonCard {
+  position: relative;
+}
+
+.seasonLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.seasonLink::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.seasonActions {
+  z-index: 1;
+}
+
+.seasonCard:has(.seasonLink:hover),
+.seasonCard:has(.seasonLink:focus-visible) {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.eventPage {
+  container-type: inline-size;
+}
+
+.eventLayout {
+  display: grid;
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
+}
+
+.eventInfo,
+.rounds {
+  min-width: 0;
+}
+
+.rounds .roundHeader,
+.rounds .matchRow {
+  display: flex;
+  cursor: auto;
+}
+
+.rounds .roundContents {
+  margin-inline-start: var(--folder-indent);
+}
+
+.matchIcon {
+  color: var(--mantine-primary-color-light-color);
+}
+
+.matchHandle {
+  cursor: grab;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .matchRow:not(:hover, :focus-within) .matchHandle {
+    opacity: 0;
+  }
+}
+
+@container (min-width: 43rem) {
+  .eventLayout {
+    grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr);
+  }
+
+  .eventInfo {
+    border-inline-end: 1px solid var(--mantine-color-default-border);
+    padding-inline-end: var(--mantine-spacing-lg);
+    align-self: stretch;
+  }
+}
+
+.mediaPlayer {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  background: black;
+}

@@ -1,0 +1,9 @@
+.choice {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.choiceLabel {
+  white-space: normal;
+}

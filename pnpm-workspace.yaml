@@ -1,0 +1,4 @@
+allowBuilds:
+  better-sqlite3: true
+  # pgFormatter is already bundled in the published package.
+  pg-formatter: false
