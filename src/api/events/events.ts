@@ -1,6 +1,6 @@
 import { database, result } from "../client";
 import { rows } from "../rows";
-import type { EventDetails, HostedEvent } from "@/types/events";
+import type { EventDetails, HostedEvent, RoundRules } from "@/types/events";
 
 export async function listEvents(signal: AbortSignal) {
   const [records, results] = await Promise.all([
@@ -94,6 +94,58 @@ export function setRoundPlan(
       target_round: round,
       selected_plan: planId,
       previous_plan: previous,
+    }),
+  );
+}
+
+export function setRoundRules(
+  eventId: string,
+  round: number,
+  previous: RoundRules,
+  rules: RoundRules,
+) {
+  return result(
+    database().rpc("set_round_rules", {
+      target: eventId,
+      target_round: round,
+      previous,
+      rules,
+    }),
+  );
+}
+
+export function generateRoundMatchups(
+  eventId: string,
+  round: number,
+  firstStart: string,
+  durationMinutes: number,
+) {
+  return result(
+    database().rpc("generate_round_matchups", {
+      target: eventId,
+      target_round: round,
+      first_start: firstStart,
+      duration_minutes: durationMinutes,
+    }),
+  );
+}
+
+export function regenerateRoundMatchups(
+  eventId: string,
+  round: number,
+  firstStart: string,
+  durationMinutes: number,
+  expectedVersion: string,
+  requestId: string,
+) {
+  return result(
+    database().rpc("regenerate_round_matchups", {
+      target: eventId,
+      target_round: round,
+      first_start: firstStart,
+      duration_minutes: durationMinutes,
+      expected_version: expectedVersion,
+      request_id: requestId,
     }),
   );
 }

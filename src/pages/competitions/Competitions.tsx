@@ -4,18 +4,18 @@ import {
   Alert,
   Anchor,
   Button,
-  Card,
   Group,
   Menu,
   Modal,
-  SimpleGrid,
+  Paper,
   Stack,
   Text,
   TextInput,
-  ThemeIcon,
+  Table,
   Title,
+  Box,
 } from "@mantine/core";
-import { IconDots, IconEdit, IconPlus, IconTrash, IconTrophy } from "@tabler/icons-react";
+import { IconDots, IconEdit, IconPlus, IconTrash } from "@tabler/icons-react";
 import { Link, useLocation } from "wouter";
 import {
   createCompetition,
@@ -27,7 +27,6 @@ import {
 import { AppBreadcrumbs } from "@/components/AppBreadcrumbs";
 import { QueryStatus } from "@/components/QueryStatus";
 import { useQuery } from "@/hooks/useQuery";
-import classes from "./competitions.module.css";
 
 type Season = { id: string; name: string };
 type SeasonAction = { kind: "create" } | { kind: "edit" | "delete"; season: Season };
@@ -79,64 +78,89 @@ export function Competitions() {
   return (
     <Stack gap="lg">
       <AppBreadcrumbs current="Past Seasons" />
-      <Group justify="space-between">
-        <Title order={1}>Past Seasons</Title>
-        <Button
-          leftSection={<IconPlus size={16} />}
-          onClick={() => open({ kind: "create" })}
-        >
-          Create season
-        </Button>
-      </Group>
-      <SimpleGrid cols={{ base: 1, md: 2, lg: 3 }}>
-        {query.data.map((season) => (
-          <Card
-            key={season.id}
-            withBorder
-            radius="md"
-            padding="lg"
-            className={classes.seasonCard}
+      <Box>
+        <Group justify="space-between">
+          <Title order={1} id="seasons-heading">
+            Past Seasons
+          </Title>
+          <Button
+            leftSection={<IconPlus size={16} />}
+            onClick={() => open({ kind: "create" })}
           >
-            <Group wrap="nowrap">
-              <ThemeIcon size="lg" radius="md" variant="light" aria-hidden="true">
-                <IconTrophy size={20} />
-              </ThemeIcon>
-              <Title order={2} size="h3" style={{ flex: 1, overflowWrap: "anywhere" }}>
-                <Link href={`/competitions/${season.id}`} className={classes.seasonLink}>
-                  {season.name}
-                </Link>
-              </Title>
-              <Menu position="bottom-end">
-                <Menu.Target>
-                  <ActionIcon
-                    variant="subtle"
-                    aria-label={`Actions for ${season.name}`}
-                    className={classes.seasonActions}
-                  >
-                    <IconDots size={18} />
-                  </ActionIcon>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Item
-                    leftSection={<IconEdit size={16} />}
-                    onClick={() => open({ kind: "edit", season })}
-                  >
-                    Edit season
-                  </Menu.Item>
-                  <Menu.Item
-                    color="red"
-                    leftSection={<IconTrash size={16} />}
-                    onClick={() => open({ kind: "delete", season })}
-                  >
-                    Delete season
-                  </Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
-            </Group>
-          </Card>
-        ))}
-      </SimpleGrid>
-      {!query.data.length && <Text c="dimmed">No past seasons yet.</Text>}
+            Create season
+          </Button>
+        </Group>
+        <Text c="dimmed" mt="xs">
+          View the rulings and statistics of previous games of Civics Games
+        </Text>
+      </Box>
+
+      {query.data.length ? (
+        <Paper withBorder radius="md" p="sm">
+          <Table
+            aria-labelledby="seasons-heading"
+            verticalSpacing="sm"
+            horizontalSpacing="sm"
+            highlightOnHover
+          >
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th scope="col">Season</Table.Th>
+                <Table.Th scope="col" ta="right" w={80}>
+                  Actions
+                </Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {query.data.map((season) => (
+                <Table.Tr key={season.id}>
+                  <Table.Th scope="row" p={0}>
+                    <Anchor
+                      component={Link}
+                      href={`/competitions/${season.id}`}
+                      display="block"
+                      p="sm"
+                      fw={600}
+                      style={{ overflowWrap: "anywhere" }}
+                    >
+                      {season.name}
+                    </Anchor>
+                  </Table.Th>
+                  <Table.Td ta="right">
+                    <Menu position="bottom-end">
+                      <Menu.Target>
+                        <ActionIcon
+                          variant="subtle"
+                          aria-label={`Actions for ${season.name}`}
+                        >
+                          <IconDots size={18} />
+                        </ActionIcon>
+                      </Menu.Target>
+                      <Menu.Dropdown>
+                        <Menu.Item
+                          leftSection={<IconEdit size={16} />}
+                          onClick={() => open({ kind: "edit", season })}
+                        >
+                          Edit season
+                        </Menu.Item>
+                        <Menu.Item
+                          color="red"
+                          leftSection={<IconTrash size={16} />}
+                          onClick={() => open({ kind: "delete", season })}
+                        >
+                          Delete season
+                        </Menu.Item>
+                      </Menu.Dropdown>
+                    </Menu>
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Paper>
+      ) : (
+        <Text c="dimmed">No past seasons yet.</Text>
+      )}
       <Modal
         opened={!!action}
         onClose={() => {

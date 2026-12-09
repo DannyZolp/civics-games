@@ -5,12 +5,19 @@ import { createCategory, listCategories } from "@/api/questions/categories";
 import { getQuestion, saveQuestion, deleteQuestion } from "@/api/questions/questions";
 import { Button, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { AppBreadcrumbs, type BreadcrumbLink } from "@/components/AppBreadcrumbs";
-import { useCallback, useState, type ReactNode } from "react";
-import { Link, Redirect, useLocation } from "wouter";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { Link, useLocation } from "wouter";
 import { duplicateQuestion } from "./duplicateQuestion";
-import type { Question } from "@/types/questions";
+import type { Category, Question } from "@/types/questions";
 import { NewQuestion } from "./NewQuestion/NewQuestion";
 import { ViewQuestion } from "./ViewQuestion/ViewQuestion";
+import { QuestionAutosave } from "./ViewQuestion/QuestionAutosave";
 import { QuestionUsageStats } from "./QuestionUsageStats";
 import { useQuestionHref } from "./useQuestionHref";
 
@@ -66,9 +73,6 @@ export function CreateQuestionPage({ original }: { original?: Question }) {
 }
 
 export function ExistingQuestionPage({ id, action }: { id: string; action?: string }) {
-  const [, navigate] = useLocation();
-  const questionHref = useQuestionHref();
-  const detailsLink = { label: "Question details", href: questionHref(id) };
   const query = useQuery(
     useCallback(
       async (signal: AbortSignal) => {
@@ -81,16 +85,46 @@ export function ExistingQuestionPage({ id, action }: { id: string; action?: stri
       [id],
     ),
   );
-  const { write, busy } = useWrite();
   if (!query.data) return <QueryStatus {...query} />;
   const { question, categories } = query.data;
   if (!question) return <QuestionPage title="Question not found" />;
 
+  return (
+    <QuestionDetails
+      key={id}
+      fetched={question}
+      categories={categories}
+      refresh={query.refresh}
+      action={action}
+    />
+  );
+}
+
+function QuestionDetails({
+  fetched,
+  categories,
+  refresh,
+  action,
+}: {
+  fetched: Question;
+  categories: Category[];
+  refresh: () => Promise<void>;
+  action?: string;
+}) {
+  const [, navigate] = useLocation();
+  const questionHref = useQuestionHref();
+  const detailsLink = { label: "Question details", href: questionHref(fetched.id) };
+  const { write, busy } = useWrite();
+  const [edits] = useState(() => QuestionAutosave.open(fetched));
+  const snapshot = useSyncExternalStore(edits.subscribe, edits.read);
+  const { question } = snapshot;
+  useEffect(() => {
+    edits.receive(fetched);
+  }, [edits, fetched]);
+
   switch (action) {
-    case "edit":
-      return <Redirect to={questionHref(id)} replace />;
     case "duplicate":
-      return <CreateQuestionPage key={id} original={question} />;
+      return <CreateQuestionPage original={question} />;
     case "delete":
       return (
         <QuestionPage title="Delete question" parent={detailsLink}>
@@ -114,11 +148,23 @@ export function ExistingQuestionPage({ id, action }: { id: string; action?: stri
           </Stack>
         </QuestionPage>
       );
+    case "edit":
     case undefined:
       return (
-        <QuestionPage title="Question details" showTitle={false}>
-          <ViewQuestion key={id} question={question} categories={categories} />
-          <QuestionUsageStats questionId={question.id} />
+        <QuestionPage
+          title={action === "edit" ? "Edit question" : "Question details"}
+          parent={action === "edit" ? detailsLink : undefined}
+          showTitle={false}
+        >
+          <ViewQuestion
+            key={action ?? "view"}
+            editing={action === "edit"}
+            edits={edits}
+            snapshot={snapshot}
+            categories={categories}
+            onCategoryCreated={refresh}
+          />
+          {!action && <QuestionUsageStats questionId={question.id} />}
         </QuestionPage>
       );
     default:

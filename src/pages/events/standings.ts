@@ -15,21 +15,32 @@ export function hostedStandings(
   event: HostedEvent,
   decisionCount = event.decisionHistory?.length ?? 0,
 ) {
-  const questionLimits = new Map<string, number>();
-  // The first later decision in each room marks where its historical score stops.
+  const laterQuestions = new Map<string, Set<number>>();
+  // A retrospective ruling can add a decision out of script order.
   for (const decision of (event.decisionHistory ?? []).slice(decisionCount)) {
-    if (!questionLimits.has(decision.matchId)) {
-      questionLimits.set(decision.matchId, decision.questionNumber - 1);
-    }
+    const positions = laterQuestions.get(decision.matchId) ?? new Set<number>();
+    positions.add(decision.questionNumber);
+    laterQuestions.set(decision.matchId, positions);
   }
 
+  const tiebreaks = new Set(event.tiebreakMatchIds);
   const totals = new Map(event.teams.map((team) => [team, 0]));
   for (const match of event.matches) {
-    if (match.status === "Scheduled") continue;
+    if (match.status === "Scheduled" || tiebreaks.has(match.id)) continue;
     for (const team of match.teams) {
       if (!totals.has(team)) totals.set(team, 0);
     }
-    const awards = (match.awards ?? []).slice(0, questionLimits.get(match.id));
+    const later = laterQuestions.get(match.id);
+    let awards = match.awards ?? [];
+    if (later && match.awardQuestionIds) {
+      const pending = new Set(
+        [...later].map((number) => match.questionIds?.[number - 1]),
+      );
+      const ids = match.awardQuestionIds;
+      awards = awards.filter((_, index) => !pending.has(ids[index]));
+    } else if (later) {
+      awards = awards.filter((_, index) => !later.has(index + 1));
+    }
     for (const team of awards) {
       if (team !== null) totals.set(team, (totals.get(team) ?? 0) + 1);
     }

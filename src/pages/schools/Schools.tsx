@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import {
   ActionIcon,
+  Box,
   Button,
   Card,
   Group,
@@ -36,12 +37,19 @@ export function Schools() {
   return (
     <Stack gap="lg">
       <AppBreadcrumbs current="Schools" />
-      <Group justify="space-between">
-        <Title order={1}>Schools</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
-          Create school
-        </Button>
-      </Group>
+      <Box>
+        <Group justify="space-between">
+          <Title order={1}>Schools</Title>
+          <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
+            Create
+          </Button>
+        </Group>
+
+        <Text c="dimmed" mt="xs">
+          See all of the schools that have participated in Civics Games in the past and
+          their statistics.
+        </Text>
+      </Box>
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
         {query.data.map(({ id, name, teams }) => {
           const count = teams[0]?.count ?? 0;

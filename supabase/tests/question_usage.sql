@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select
-	plan (11);
+	plan (17);
 set local role authenticated;
 create temporary table fixture as
 select
@@ -25,7 +25,7 @@ from
 	fixture;
 select
 	is (question_usage (q),
-		'{"scripts":[],"timesAsked":0}'::jsonb,
+		'{"scripts":[],"timesAsked":0,"lastAskedAt":null}'::jsonb,
 		'Unused question has zero asks and no linked script')
 from
 	fixture;
@@ -135,7 +135,7 @@ select
 from
 	fixture;
 select
-	create_hosted_event (eid, 'Usage test', current_date, '', 1, array[eid || ' A', eid || ' B'])
+	create_hosted_event (eid, 'Usage test', '2023-04-17'::date, '', 1, array[eid || ' A', eid || ' B'])
 from
 	fixture;
 select
@@ -176,6 +176,30 @@ select
 	start_match (eid, mid1)
 from
 	fixture;
+insert into answer_attempts (matchup_id, question_number, attempt_number, team_side, speaker, text, correct)
+select
+	mid1,
+	1,
+	n,
+	n - 1,
+	'Student',
+	'Answer',
+	false
+from
+	fixture
+	cross join generate_series(1, 2) n;
+select
+	is (question_usage (q) ->> 'timesAsked',
+		'1',
+		'Multiple answers prove a single match used the question even without a decision')
+from
+	fixture;
+delete from answer_attempts
+where matchup_id = (
+		select
+			mid1
+		from
+			fixture);
 select
 	judge_question (mid1, 1, null)
 from
@@ -214,6 +238,69 @@ select
 	is (question_usage (q) ->> 'timesAsked',
 		'2',
 		'Publication preserves the count across live and archived events')
+from
+	fixture;
+delete from matchups
+where event_id = (
+		select
+			eid
+		from
+			fixture);
+select
+	is (question_usage (q) ->> 'timesAsked',
+		'2',
+		'Both published matches still count when the live rows are gone')
+from
+	fixture;
+-- Older saved matches can carry a single questionId or an ordered list of local IDs.
+update
+	competition_results r
+set
+	event_snapshot = jsonb_set(event_snapshot, '{matches}', jsonb_build_array(jsonb_build_object('id', mid1, 'questionId', eq.id, 'awards', jsonb_build_array(null)), jsonb_build_object('id', mid2, 'questionIds', jsonb_build_array('another', eq.id), 'awards', jsonb_build_array(null))))
+from
+	fixture
+	join event_questions eq on eq.event_id = eid
+		and eq.source_question_id = q
+where
+	r.event_id = eid;
+select
+	is (question_usage (q) ->> 'timesAsked',
+		'1',
+		'A single-question legacy result counts, and an unplayed question after the last award does not')
+from
+	fixture;
+update
+	competition_results r
+set
+	event_snapshot = jsonb_set(event_snapshot, '{matches,1,review}', '{"questions":[{},{"attempts":[{"text":"Answer"}]}]}')
+from
+	fixture
+where
+	r.event_id = eid;
+select
+	is (question_usage (q) ->> 'timesAsked',
+		'2',
+		'A published answer attempt identifies the played question by position')
+from
+	fixture;
+update
+	competition_results r
+set
+	event_snapshot = jsonb_set(event_snapshot, '{matches,1,review}', '{"questions":[{},{"start":0}]}')
+from
+	fixture
+where
+	r.event_id = eid;
+select
+	is (question_usage (q) ->> 'timesAsked',
+		'2',
+		'A recording cue at the start of the match is evidence the question was asked')
+from
+	fixture;
+select
+	is (question_usage (q) ->> 'lastAskedAt',
+		'2023-04-17',
+		'Last asked dates historical matches by the day of competition')
 from
 	fixture;
 select

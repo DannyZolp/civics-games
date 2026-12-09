@@ -1,23 +1,14 @@
 import { hostedStandings } from "@/pages/events/standings";
 import { useSeason } from "@/hooks/useSeason";
 import { QueryStatus } from "@/components/QueryStatus";
-import {
-  Anchor,
-  Group,
-  Paper,
-  SimpleGrid,
-  Stack,
-  Table,
-  Tabs,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Anchor, Group, Paper, Stack, Table, Tabs, Text, Title } from "@mantine/core";
 import {
   IconCalendarEvent,
   IconInfoCircle,
   IconLayoutDashboard,
   IconMovie,
   IconUsers,
+  IconTournament,
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { useSearchParams } from "wouter";
@@ -27,7 +18,8 @@ import { EventMedia } from "./EventMedia";
 import { EventDetailsForm } from "../events/EventDetailsForm";
 import { updateSeasonEvent } from "@/api/competitions/eventDetails";
 import { useWrite } from "@/hooks/useWrite";
-import { EditEventTeams } from "./EditEventTeams";
+import { CompetitionEventTeams } from "./CompetitionEventTeams";
+import { EventMatchups } from "../events/EventMatchups";
 import { CompetitionRounds } from "./CompetitionRounds";
 import classes from "./competitions.module.css";
 
@@ -35,10 +27,9 @@ export function CompetitionEvent({ season, slug }: { season: string; slug: strin
   const [params, setParams] = useSearchParams();
   const requestedTab =
     params.get("tab") ?? (params.get("media") === "1" ? "media" : "overview");
-  const tab =
-    requestedTab === "media" || requestedTab === "teams" || requestedTab === "details"
-      ? requestedTab
-      : "overview";
+  const tab = ["matchups", "media", "teams", "details"].includes(requestedTab)
+    ? requestedTab
+    : "overview";
   function selectTab(next: string | null) {
     if (!next || next === tab) return;
     setParams((current) => {
@@ -107,6 +98,9 @@ export function CompetitionEvent({ season, slug }: { season: string; slug: strin
         <Tabs.List mb="lg" aria-label="Event sections">
           <Tabs.Tab value="overview" leftSection={<IconLayoutDashboard size={16} />}>
             Overview
+          </Tabs.Tab>
+          <Tabs.Tab value="matchups" leftSection={<IconTournament size={16} />}>
+            Matchups
           </Tabs.Tab>
           <Tabs.Tab value="media" leftSection={<IconMovie size={16} />}>
             Media
@@ -206,6 +200,20 @@ export function CompetitionEvent({ season, slug }: { season: string; slug: strin
             />
           </div>
         </Tabs.Panel>
+        <Tabs.Panel value="matchups" keepMounted={false}>
+          {!event.hosted.rounds.length ? (
+            <Text c="dimmed">No rounds yet.</Text>
+          ) : (
+            <EventMatchups
+              event={event.hosted.event}
+              round={event.hosted.rounds[selectedRound - 1] ? selectedRound : 1}
+              historical={{
+                eventPath: `/competitions/${season}/${event.slug}`,
+                rounds: event.hosted.rounds,
+              }}
+            />
+          )}
+        </Tabs.Panel>
         <Tabs.Panel value="media" keepMounted={false}>
           <EventMedia
             key={event.slug}
@@ -214,46 +222,20 @@ export function CompetitionEvent({ season, slug }: { season: string; slug: strin
           />
         </Tabs.Panel>
         <Tabs.Panel value="teams" keepMounted={false}>
-          <Stack>
-            <Group justify="space-between">
-              <Title order={2} size="h3">
-                Participating teams
-              </Title>
-              <EditEventTeams
-                key={event.slug}
-                eventId={event.slug}
-                teams={teams}
-                refresh={query.refresh}
-                onRenamed={(original, replacement) =>
-                  setTeam((current) => (current === original ? replacement : current))
-                }
-              />
-            </Group>
-            {teams.length ? (
-              <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
-                {teams.map((name) => (
-                  <Paper key={name} withBorder radius="md" p="sm">
-                    <Anchor
-                      component="button"
-                      type="button"
-                      size="sm"
-                      fw={600}
-                      ta="left"
-                      aria-label={`Show matchups for ${name}`}
-                      onClick={() => {
-                        setTeam(name);
-                        selectTab("overview");
-                      }}
-                    >
-                      {name}
-                    </Anchor>
-                  </Paper>
-                ))}
-              </SimpleGrid>
-            ) : (
-              <Text c="dimmed">No teams in this event yet.</Text>
-            )}
-          </Stack>
+          <CompetitionEventTeams
+            key={event.slug}
+            eventId={event.slug}
+            season={season}
+            teams={teams}
+            refresh={query.refresh}
+            onRenamed={(original, replacement) =>
+              setTeam((current) => (current === original ? replacement : current))
+            }
+            showMatchups={(name) => {
+              setTeam(name);
+              selectTab("overview");
+            }}
+          />
         </Tabs.Panel>
         <Tabs.Panel value="details">
           <Paper withBorder radius="md" p="lg" maw={800}>

@@ -5,6 +5,7 @@ import { useSearchParams } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
 import type { QuestionFilters } from "@/api/questions/filters";
 import type { Category } from "@/types/questions";
+import { categoryChoices, filterTopicOptions, topicLabel } from "./topicPath";
 import classes from "./questions.module.css";
 
 const groups = [
@@ -83,10 +84,11 @@ export function QuestionFilterFields({ filters, categories, children }: Props) {
       if (end) return group.id === "answers" ? `≤ ${end}` : `through ${end}`;
     }
     if (!value) return "";
-    if (group.id === "topic")
-      return value === "none"
-        ? "Uncategorized"
-        : (categories.find((topic) => topic.id === value)?.name ?? "Unknown topic");
+    if (group.id === "topic") {
+      if (value === "none") return "Uncategorized";
+      const topic = categories.find((topic) => topic.id === value);
+      return topic ? topicLabel(topic) : "Unknown topic";
+    }
     if (group.id === "risk" && value === "hard") return "High";
     return String(value).charAt(0).toUpperCase() + String(value).slice(1);
   }
@@ -170,8 +172,9 @@ export function QuestionFilterFields({ filters, categories, children }: Props) {
             comboboxProps={{ withinPortal: false }}
             data={[
               { value: "none", label: "Uncategorized" },
-              ...categories.map(({ id, name }) => ({ value: id, label: name })),
+              ...categoryChoices(categories).data,
             ]}
+            filter={filterTopicOptions}
             value={filters.topic}
             onChange={(value) => onChange("topic", value ?? "")}
           />

@@ -42,6 +42,7 @@ async function open(
     failFirstInsert = false,
     initialNotes = null,
     answerText = "First answer",
+    categories = [{ id: category, name: "Civics", folder: null, folderId: null }],
   } = {},
 ) {
   const page = await browser.newPage();
@@ -65,9 +66,9 @@ async function open(
     row.answer_parts.push({ id: second, text: "Second answer" });
     row.answerEvaluationExpression += " OR " + second;
   }
-  const categories = [{ id: category, name: "Civics" }];
   const inserts = [];
   let writes = 0;
+  let deleted = false;
   let attempts = 0;
   await page.route("**/*", async (route) => {
     const request = route.request();
@@ -77,19 +78,30 @@ async function open(
     if (url.pathname.endsWith("/rpc/question_usage"))
       return route.fulfill({ json: { timesAsked: 0, scripts: [] } });
     if (url.pathname.endsWith("/categories") && request.method() === "POST") {
-      const newCategory = { id: crypto.randomUUID(), name: request.postDataJSON().name };
+      const newCategory = {
+        id: crypto.randomUUID(),
+        name: request.postDataJSON().name,
+        folder: null,
+        folderId: null,
+      };
       categories.push(newCategory);
       return route.fulfill({ status: 201, json: newCategory });
     }
     if (url.pathname.endsWith("/categories")) return route.fulfill({ json: categories });
     if (url.pathname.endsWith("/questions") && request.method() === "GET")
       return route.fulfill({
-        json: [row],
+        json: deleted ? [] : [row],
         headers: {
-          "content-range": "0-0/1",
+          "content-range": deleted ? "*/0" : "0-0/1",
           "access-control-expose-headers": "content-range",
         },
       });
+    if (url.pathname.endsWith("/questions") && request.method() === "DELETE") {
+      assert.equal(url.searchParams.get("id"), "eq." + id);
+      assert.equal(url.searchParams.get("updated_at"), "eq." + row.updatedAt);
+      deleted = true;
+      return route.fulfill({ json: { id } });
+    }
     if (url.pathname.endsWith("/questions") && request.method() === "POST") {
       inserts.push(request.postDataJSON());
       if (failFirstInsert && inserts.length === 1)
@@ -121,7 +133,7 @@ async function open(
   });
   await page.goto("https://app.test" + path);
   await mount(page);
-  return { page, row, inserts, categories, writes: () => writes };
+  return { page, row, inserts, categories, writes: () => writes, deleted: () => deleted };
 }
 
 async function until(check) {
@@ -137,55 +149,16 @@ test("text and metadata autosave while answers save explicitly", async (t) => {
   await page.getByRole("link", { name: "Original question" }).click();
   await page.getByRole("heading", { name: "Original question", level: 1 }).waitFor();
   assert.equal(await page.getByRole("heading", { name: "Question details" }).count(), 0);
-  await page.getByRole("button", { name: /^Edit question text/ }).click();
+  assert.equal(await page.getByRole("button", { name: "Edit answer" }).count(), 0);
+  await page.getByRole("textbox", { name: "Notes" }).waitFor();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
   assert.equal(await page.getByRole("button", { name: "Save changes" }).count(), 0);
   const question = page.getByRole("textbox", { name: "Question", exact: true });
   await question.fill("Edited question");
   await until(() => row.text === "Edited question");
-  await question.press("Escape");
-  await page.getByRole("heading", { name: "Edited question" }).waitFor();
-
-  const answer = page.getByRole("button", { name: "Edit answer", exact: true });
-  const pencil = answer.locator("svg");
-  const answerText = answer.locator(":scope > span");
-  const underline = () =>
-    answerText.evaluate((element) => getComputedStyle(element).textDecorationLine);
-  const restingSize = await answer.boundingBox();
-  assert.equal(
-    await pencil.evaluate((element) => getComputedStyle(element).opacity),
-    "1",
-  );
-  assert.equal(await underline(), "none");
-  await page.getByRole("button", { name: /^Edit question text/ }).focus();
-  await page.keyboard.press("Tab");
-  assert.equal(
-    await answer.evaluate((element) => element.matches(":focus-visible")),
-    true,
-  );
-  assert.equal(await underline(), "underline");
-  await page.keyboard.press("Tab");
-  assert.equal(await underline(), "none");
-  await answer.getByText("First answer").hover();
-  assert.deepEqual(await answer.boundingBox(), restingSize);
-  assert.equal(await underline(), "underline");
-  assert.ok(
-    (await pencil.boundingBox()).x >=
-      (await answerText.boundingBox()).x + (await answerText.boundingBox()).width,
-  );
-  await answer.click();
-  const dialog = page.getByRole("dialog", { name: "Edit answer" });
-  const answerInput = dialog.getByRole("textbox", { name: "Answer", exact: true });
-  await answerInput.fill("Edited answer");
-  await page.getByRole("button", { name: "Save answer" }).click();
-  await dialog.waitFor({ state: "hidden" });
-  assert.equal(
-    await answer.evaluate((element) => document.activeElement === element),
-    true,
-  );
-  await page.getByText("Edited answer", { exact: true }).waitFor();
-  await until(() => row.answer_parts[0].text === "Edited answer");
-  assert.deepEqual(row.answer_parts, [{ id: part, text: "Edited answer" }]);
-  assert.equal(row.answerEvaluationExpression, part);
+  const answer = page.getByRole("textbox", { name: "Answer", exact: true });
+  await answer.fill("Edited answer");
+  assert.equal(row.answer_parts[0].text, "First answer");
 
   await page.getByRole("combobox", { name: "Category" }).click();
   await page.getByRole("option", { name: "Civics" }).click();
@@ -206,47 +179,101 @@ test("text and metadata autosave while answers save explicitly", async (t) => {
     [row.categoryId, row.internalDifficulty, row.internalDevelopingStoryRisk],
     [category, "hard", "hard"],
   );
-  await page.goBack();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("heading", { name: "Edited question" }).waitFor();
+  await page.getByRole("textbox", { name: "Notes" }).getByText("New notes").waitFor();
+  assert.deepEqual(row.answer_parts, [{ id: part, text: "Edited answer" }]);
+  assert.equal(row.answerEvaluationExpression, part);
+  await page.getByRole("link", { name: "Question Bank" }).click();
   await page.getByRole("heading", { name: "Question Bank" }).waitFor();
   assert.equal(new URL(page.url()).search, "?limit=10");
 });
 
-test("wrapped answers keep a visible pencil on the right and open the editor from the text", async (t) => {
-  const answerText = "Anyone may attend and speak for or against the bill. "
-    .repeat(6)
-    .trim();
-  const { page } = await open(t, "/questions/" + id, { answerText });
-  await page.setViewportSize({ width: 360, height: 800 });
-  const answer = page.getByRole("button", { name: "Edit answer", exact: true });
-  const text = answer.getByText(answerText, { exact: true });
-  const lines = await text.evaluate((el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    return [...range.getClientRects()].map((rect) => rect.right);
-  });
-  const icon = await answer.locator("svg").boundingBox();
-  assert.ok(lines.length > 1);
-  assert.ok(icon.x >= Math.max(...lines));
-  assert.ok(icon.x + icon.width <= 360);
-  await text.hover();
+test("the actions menu opens duplication and delete confirmation with the bank filters intact", async (t) => {
+  const { page, deleted, inserts } = await open(t, "/questions/" + id + "?limit=10");
+  const actions = page.getByRole("button", { name: "Question actions" });
+  const edit = page.getByRole("link", { name: "Edit", exact: true });
+  await edit.waitFor();
+  const editBounds = await edit.boundingBox();
+  const menuBounds = await actions.boundingBox();
+  assert.ok(menuBounds.x >= editBounds.x + editBounds.width);
+  assert.equal(editBounds.y, menuBounds.y);
+  await actions.focus();
+  await actions.press("Enter");
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await page.getByRole("heading", { name: "Duplicate question" }).waitFor();
   assert.equal(
-    await text.locator("..").evaluate((el) => getComputedStyle(el).textDecorationLine),
-    "underline",
+    await page.getByRole("textbox", { name: "Question" }).inputValue(),
+    "Original question",
   );
-  await text.click();
-  assert.equal(
-    await page
-      .getByRole("dialog")
-      .getByRole("textbox", { name: "Answer", exact: true })
-      .inputValue(),
-    answerText,
-  );
+  assert.equal(new URL(page.url()).search, "?limit=10");
+  assert.equal(inserts.length, 0);
+  await page.getByRole("link", { name: "Question details" }).click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete question" }).waitFor();
+  assert.equal(new URL(page.url()).search, "?limit=10");
+  assert.equal(deleted(), false);
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await page.getByRole("heading", { name: "Question Bank" }).waitFor();
+  assert.equal(new URL(page.url()).search, "?limit=10");
+  assert.equal(deleted(), false);
+  await page.getByRole("link", { name: "Original question" }).click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete question" }).click();
+  await page.getByRole("heading", { name: "Question Bank" }).waitFor();
+  assert.equal(deleted(), true);
 });
 
-test("the answer modal traps focus, isolates drafts from in-flight autosaves and discards on Escape or Cancel", async (t) => {
+test("the editable heading wraps on narrow screens and blank text prevents finishing", async (t) => {
+  const { page, row } = await open(t, "/questions/" + id);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const font = await page
+    .getByRole("heading", { name: "Original question" })
+    .evaluate((el) => getComputedStyle(el).fontSize);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  const title = page.getByRole("textbox", { name: "Question", exact: true });
+  const style = await title.evaluate((el) => ({
+    font: getComputedStyle(el).fontSize,
+    border: getComputedStyle(el).borderBottomWidth,
+  }));
+  assert.equal(style.font, font);
+  assert.notEqual(style.border, "0px");
+  await page.addStyleTag({ content: "* { transition-duration: 0s !important; }" });
+  for (const scheme of ["light", "dark"]) {
+    await page.evaluate(
+      (scheme) =>
+        document.documentElement.setAttribute("data-mantine-color-scheme", scheme),
+      scheme,
+    );
+    await page.getByRole("button", { name: "Done" }).focus();
+    const resting = await title.evaluate((el) => getComputedStyle(el).borderBottomColor);
+    const categoryBorder = await page
+      .getByRole("combobox", { name: "Category" })
+      .evaluate((el) => getComputedStyle(el).borderBottomColor);
+    assert.equal(resting, categoryBorder);
+    await title.focus();
+    assert.notEqual(
+      await title.evaluate((el) => getComputedStyle(el).borderBottomColor),
+      resting,
+    );
+  }
+  await title.fill("A question that wraps onto the next line. ".repeat(6));
+  assert.ok((await title.boundingBox()).height > 50);
+  await title.fill("");
+  await page.getByText("Enter a question.").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Done" }).isDisabled(), true);
+  await title.fill("New text");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("heading", { name: "New text" }).waitFor();
+  assert.equal(row.text, "New text");
+});
+
+test("the inline answer draft survives metadata refreshes and Done waits for queued writes", async (t) => {
   const started = Promise.withResolvers();
   const release = Promise.withResolvers();
-  const { page, row, writes } = await open(t, "/questions/" + id, {
+  const { page, row, writes } = await open(t, "/questions/" + id + "/edit", {
     interceptPatch: async (attempt) => {
       if (attempt === 1) {
         started.resolve();
@@ -255,60 +282,27 @@ test("the answer modal traps focus, isolates drafts from in-flight autosaves and
     },
   });
   const notes = page.getByRole("textbox", { name: "Notes" });
-  await notes.fill("Notes can save separately");
+  await notes.fill("Pending note");
   await started.promise;
-
-  const answer = page.getByRole("button", { name: "Edit answer" });
-  await answer.locator("svg").waitFor();
-  await answer.click();
-  const dialog = page.getByRole("dialog", { name: "Edit answer" });
-  const input = dialog.getByRole("textbox", { name: "Answer", exact: true });
-  const cancel = dialog.getByRole("button", { name: "Cancel" });
-  assert.equal(await dialog.getAttribute("aria-modal"), "true");
-  await page.waitForFunction(() =>
-    document.activeElement?.matches("input[data-autofocus]"),
-  );
-  assert.equal(
-    await dialog.getByRole("button", { name: "Save answer" }).isDisabled(),
-    true,
-  );
-  await input.fill("Not yet saved");
-  await cancel.focus();
-  await page.keyboard.press("Tab");
-  assert.equal(
-    await dialog.evaluate((element) => element.contains(document.activeElement)),
-    true,
-  );
-  release.resolve();
-  await until(() => row.internalNotes === "Notes can save separately");
+  const input = page.getByRole("textbox", { name: "Answer", exact: true });
+  await input.fill("Changed answer");
+  await page.getByRole("button", { name: "Done" }).click();
+  assert.equal(await input.inputValue(), "Changed answer");
   assert.equal(row.answer_parts[0].text, "First answer");
-  assert.equal(await input.inputValue(), "Not yet saved");
-  await input.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
-  assert.equal(
-    await answer.evaluate((element) => document.activeElement === element),
-    true,
-  );
-  await answer.press("Enter");
-  assert.equal(await input.inputValue(), "First answer");
-  await input.fill("Also discarded");
-  await cancel.click();
-  await dialog.waitFor({ state: "hidden" });
-  assert.equal(
-    await answer.evaluate((element) => document.activeElement === element),
-    true,
-  );
-  assert.equal(writes(), 1);
+  release.resolve();
+  await page.getByRole("link", { name: "Edit", exact: true }).waitFor();
+  assert.equal(row.internalNotes, "Pending note");
+  assert.equal(row.answer_parts[0].text, "Changed answer");
+  assert.equal(writes(), 2);
 });
 
 test("a saved answer draft can recover from concurrent updates without overwriting metadata", async (t) => {
-  const { page, row, writes } = await open(t, "/questions/" + id);
-  await page.getByRole("button", { name: "Edit answer" }).click();
+  const { page, row, writes } = await open(t, "/questions/" + id + "/edit");
   await page.getByRole("textbox", { name: "Answer", exact: true }).fill("My answer");
   row.updatedAt = "2026-04-12T00:00:00Z";
   row.answer_parts[0].text = "Remote answer";
   row.internalNotes = "New metadata";
-  await page.getByRole("button", { name: "Save answer" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("alert").getByText("Answer not saved").waitFor();
   assert.equal(row.answer_parts[0].text, "Remote answer");
   await page.getByRole("button", { name: "Keep my edit" }).click();
@@ -318,7 +312,7 @@ test("a saved answer draft can recover from concurrent updates without overwriti
 });
 
 test("publishing needs confirmation and making a question private saves immediately", async (t) => {
-  const { page, row, writes } = await open(t, "/questions/" + id);
+  const { page, row, writes } = await open(t, "/questions/" + id + "/edit");
   const visibility = page.getByRole("switch", { name: "Public visibility" });
   const dialog = page.getByRole("dialog", {
     name: "Are you sure you want to make this visible?",
@@ -347,7 +341,7 @@ test("publishing needs confirmation and making a question private saves immediat
 });
 
 test("visibility switch shows failed saves and supports discard and retry", async (t) => {
-  const { page, row } = await open(t, "/questions/" + id, {
+  const { page, row } = await open(t, "/questions/" + id + "/edit", {
     interceptPatch: (attempt) => (attempt <= 2 ? "Could not change visibility." : null),
   });
   const visibility = page.getByRole("switch", { name: "Public visibility" });
@@ -367,19 +361,13 @@ test("visibility switch shows failed saves and supports discard and retry", asyn
   await page.getByText("Public", { exact: true }).waitFor();
 });
 
-test("legacy edit links open the detail page and multipart logic can be edited there", async (t) => {
+test("direct edit links open the editor and preserve question-bank filters", async (t) => {
   const { page, row } = await open(t, `/questions/${id}/edit?limit=10`, {
     multipart: true,
   });
-  const answer = page.getByRole("button", { name: "Edit answer" });
-  await answer.waitFor();
-  assert.equal(new URL(page.url()).pathname, "/questions/" + id);
+  await page.getByRole("textbox", { name: "Part A" }).waitFor();
+  assert.equal(new URL(page.url()).pathname, "/questions/" + id + "/edit");
   assert.equal(new URL(page.url()).search, "?limit=10");
-  await answer.focus();
-  await answer.press("Enter");
-  await page.waitForFunction(
-    () => document.activeElement?.getAttribute("aria-label") === "Part A",
-  );
   await page.getByRole("textbox", { name: "Part A" }).fill("New first answer");
   const logic = page.getByRole("combobox", { name: "Answer logic" });
   await logic.focus();
@@ -387,15 +375,6 @@ test("legacy edit links open the detail page and multipart logic can be edited t
     name: "Answer parts and logic operators",
   });
   await suggestions.waitFor();
-  const menuBounds = await suggestions.boundingBox();
-  const dialogBounds = await page
-    .getByRole("dialog", { name: "Edit answer" })
-    .boundingBox();
-  assert.ok(
-    menuBounds.y >= dialogBounds.y &&
-      menuBounds.y + menuBounds.height <= dialogBounds.y + dialogBounds.height + 1,
-    "Suggestions should fit inside the dialog without adding scroll space",
-  );
   await logic.evaluate((element) => {
     const op = Array.from(element.querySelector("p").childNodes).find((node) =>
       node.textContent.includes("OR"),
@@ -406,22 +385,22 @@ test("legacy edit links open the detail page and multipart logic can be edited t
     window.getSelection().addRange(range);
   });
   await page.keyboard.insertText(" AND ");
-  await page.getByRole("button", { name: "Save answer" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
   await until(() => row.answerEvaluationExpression.includes("AND"));
   await page.getByRole("checkbox", { name: "New first answer" }).waitFor();
   assert.equal(row.answerEvaluationExpression, part + " AND " + row.answer_parts[1].id);
   assert.equal(row.answer_parts[1].text, "Second answer");
-  await answer.click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Remove Part A" }).click();
-  await page.getByRole("button", { name: "Save answer" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
   await until(() => row.answer_parts.length === 1);
-  await page.getByText("Second answer", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Edit", exact: true }).waitFor();
   assert.equal(row.answer_parts.length, 1);
   assert.equal(row.answerEvaluationExpression, row.answer_parts[0].id);
 });
 
 test("concurrent edits to the same field allow recovering the latest stored version or keeping the draft", async (t) => {
-  const { page, row, writes } = await open(t, "/questions/" + id);
+  const { page, row, writes } = await open(t, "/questions/" + id + "/edit");
   const notes = page.getByRole("textbox", { name: "Notes" });
   await notes.fill("My draft");
   row.updatedAt = "2026-04-12T00:00:00Z";
@@ -444,7 +423,7 @@ test("concurrent edits to the same field allow recovering the latest stored vers
 test("delayed writes preserve newer edits to the same field and other fields across navigation", async (t) => {
   const started = Promise.withResolvers();
   const release = Promise.withResolvers();
-  const { page, row } = await open(t, "/questions/" + id, {
+  const { page, row } = await open(t, "/questions/" + id + "/edit", {
     interceptPatch: async (attempt) => {
       if (attempt === 1) {
         started.resolve();
@@ -456,7 +435,6 @@ test("delayed writes preserve newer edits to the same field and other fields acr
   await notes.fill("First edit");
   await started.promise;
   await notes.fill("Latest notes");
-  await page.getByRole("button", { name: /^Edit question text/ }).click();
   const question = page.getByRole("textbox", { name: "Question", exact: true });
   await question.fill("New wording");
   await page.getByRole("link", { name: "Question Bank" }).click();
@@ -466,7 +444,7 @@ test("delayed writes preserve newer edits to the same field and other fields acr
 });
 
 test("a failed save retains the draft and retries safely over unrelated remote edits", async (t) => {
-  const { page, row, writes } = await open(t, "/questions/" + id, {
+  const { page, row, writes } = await open(t, "/questions/" + id + "/edit", {
     interceptPatch: (attempt) => (attempt === 1 ? "Database unavailable" : undefined),
   });
   const notes = page.getByRole("textbox", { name: "Notes" });
@@ -478,14 +456,19 @@ test("a failed save retains the draft and retries safely over unrelated remote e
   row.updatedAt = "2026-06-12T00:00:00Z";
   await page.getByRole("button", { name: "Retry" }).click();
   await until(() => row.internalNotes === "Keep this draft");
-  await page.getByRole("heading", { name: "Another editor’s wording" }).waitFor();
+  assert.equal(
+    await page.getByRole("textbox", { name: "Question", exact: true }).inputValue(),
+    "Another editor’s wording",
+  );
   assert.equal(writes(), 1);
 });
 
 test("notes render stored Markdown and legacy line breaks, with inert raw markup", async (t) => {
   const initialNotes =
     "Legacy first line\nLegacy second line\n\n**Bold** and *italic*\n\n- Listed item\n\n<script>ignored</script>\n\n[Untrusted](javascript:invalid)";
-  const { page, row, writes } = await open(t, "/questions/" + id, { initialNotes });
+  const { page, row, writes } = await open(t, "/questions/" + id + "/edit", {
+    initialNotes,
+  });
   const notes = page.getByRole("textbox", { name: "Notes" });
   await notes.locator("strong").getByText("Bold", { exact: true }).waitFor();
   assert.equal(await notes.locator("em").innerText(), "italic");
@@ -503,10 +486,14 @@ test("notes render stored Markdown and legacy line breaks, with inert raw markup
   assert.equal(writes(), 0);
 });
 
-test("the notes toolbar autosaves Markdown and clearing the editor removes the note", async (t) => {
-  const { page, row } = await open(t, "/questions/" + id);
+test("notes on the details page autosave Markdown and clearing the editor removes the note", async (t) => {
+  const { page, row, writes } = await open(t, "/questions/" + id);
   const notes = page.getByRole("textbox", { name: "Notes" });
+  await notes.fill("Draft");
   await notes.fill("Important");
+  assert.equal(writes(), 0);
+  await until(() => row.internalNotes === "Important");
+  assert.equal(writes(), 1);
   await notes.press("ControlOrMeta+a");
   await page.getByRole("button", { name: "Bold", exact: true }).click();
   await until(() => row.internalNotes === "**Important**");
@@ -618,31 +605,20 @@ test("clearing a multipart answer in the new-question wizard keeps the other ans
   assert.equal(inserts[0].answer_evaluation_expression, inserts[0].answer_parts[0].id);
 });
 
-test("an incomplete multipart answer cannot be saved and Escape discards the draft", async (t) => {
-  const { page, row, writes } = await open(t, "/questions/" + id);
-  const answer = page.getByRole("button", { name: "Edit answer" });
-  await answer.click();
+test("an incomplete inline multipart answer keeps the editor open without saving", async (t) => {
+  const { page, row, writes } = await open(t, "/questions/" + id + "/edit");
   await page.getByRole("button", { name: "Add Part" }).click();
   const newPart = page.getByRole("textbox", { name: "Part B" });
   await newPart.fill("Unreferenced draft");
-  assert.equal(
-    await page.getByRole("button", { name: "Save answer" }).isDisabled(),
-    true,
-  );
-  await newPart.press("Escape");
-  await page.getByText("First answer", { exact: true }).waitFor();
-  await answer.click();
-  assert.equal(
-    await page.getByRole("textbox", { name: "Answer", exact: true }).inputValue(),
-    "First answer",
-  );
+  assert.equal(await page.getByRole("button", { name: "Done" }).isDisabled(), true);
+  await page.getByRole("textbox", { name: "Notes" }).focus();
+  assert.equal(await newPart.inputValue(), "Unreferenced draft");
   assert.deepEqual(row.answer_parts, [{ id: part, text: "First answer" }]);
   assert.equal(writes(), 0);
 });
 
 test("a single answer can gain another part, and a new category can be created inline", async (t) => {
-  const { page, row } = await open(t, "/questions/" + id);
-  await page.getByRole("button", { name: "Edit answer" }).click();
+  const { page, row } = await open(t, "/questions/" + id + "/edit");
   await page.getByRole("button", { name: "Add Part" }).click();
   await page.getByRole("textbox", { name: "Part B" }).fill("Alternate answer");
   const logic = page.getByRole("combobox", { name: "Answer logic" });
@@ -650,11 +626,11 @@ test("a single answer can gain another part, and a new category can be created i
   await logic.press("End");
   await logic.pressSequentially(" OR Part B", { delay: 20 });
   await page.getByRole("option", { name: /^Part B/ }).click();
-  await page.getByRole("button", { name: "Save answer" }).click();
-  await page.getByRole("dialog", { name: "Edit answer" }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Done" }).click();
   await until(() => row.answer_parts.length === 2);
   await page.getByRole("checkbox", { name: "Alternate answer" }).waitFor();
   assert.equal(row.answerEvaluationExpression, part + " OR " + row.answer_parts[1].id);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.getByRole("combobox", { name: "Category" }).fill("City government");
   await page
     .getByRole("option", { name: "Create new category “City government”" })
@@ -664,4 +640,88 @@ test("a single answer can gain another part, and a new category can be created i
     await page.getByRole("combobox", { name: "Category" }).inputValue(),
     "City government",
   );
+});
+
+test("answer suggestions receive clicks where they overlap Category", async (t) => {
+  const { page, row } = await open(t, `/questions/${id}/edit`, { multipart: true });
+  await page.setViewportSize({ width: 1200, height: 1100 });
+  const logic = page.getByRole("combobox", { name: "Answer logic" });
+  const categoryField = page.getByRole("combobox", { name: "Category" });
+  await logic.focus();
+  await logic.press("End");
+  const suggestions = page.getByRole("listbox", {
+    name: "Answer parts and logic operators",
+  });
+  await suggestions.waitFor();
+  const field = await categoryField.boundingBox();
+  const menu = await suggestions.boundingBox();
+  const left = Math.max(field.x, menu.x);
+  const right = Math.min(field.x + field.width, menu.x + menu.width);
+  const top = Math.max(field.y, menu.y);
+  const bottom = Math.min(field.y + field.height, menu.y + menu.height);
+  assert.ok(right > left && bottom > top, "The suggestions must overlap Category");
+  const point = { x: (left + right) / 2, y: (top + bottom) / 2 };
+  assert.ok(
+    await page.evaluate(
+      ({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('[role="option"]')),
+      point,
+    ),
+  );
+  const original = await logic.innerText();
+  await page.mouse.click(point.x, point.y);
+  assert.notEqual(await logic.innerText(), original);
+  await logic.press("Escape");
+  await categoryField.click();
+  await page.getByRole("option", { name: "Civics", exact: true }).click();
+  await until(() => row.categoryId === category);
+});
+
+test("question forms search a folder by name and assign only the selected topic ID", async (t) => {
+  const folder = { id: crypto.randomUUID(), name: "Judiciary" };
+  const leaf = crypto.randomUUID();
+  const categories = [
+    { id: leaf, name: "Supreme Court", folderId: folder.id, folder },
+    { id: category, name: "Constitution", folderId: null, folder: null },
+  ];
+  const { page, inserts, row } = await open(t, "/questions/new", { categories });
+  await page
+    .getByRole("textbox", { name: "Question", exact: true })
+    .fill("Who hears appeals?");
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  await next.click();
+  await page.getByRole("textbox", { name: "Answer", exact: true }).fill("A court");
+  await next.click();
+  const picker = page.getByRole("combobox", { name: "Category" });
+  const path = "Judiciary / Supreme Court";
+  const group = page.getByRole("group", { name: "Judiciary", exact: true });
+  const court = group.getByRole("option", { name: "Supreme Court", exact: true });
+  await picker.click();
+  const unfiled = page.getByRole("option", { name: "Constitution", exact: true });
+  await unfiled.waitFor();
+  await court.waitFor();
+  await picker.fill("Judiciary");
+  await court.waitFor();
+  await unfiled.waitFor({ state: "hidden" });
+  await picker.fill("Court");
+  await court.click();
+  assert.equal(await picker.inputValue(), "Supreme Court");
+  await page.getByRole("button", { name: "Create Question" }).click();
+  await until(() => inserts.length === 1);
+  assert.equal(inserts[0].category_id, leaf);
+  assert.equal(categories.length, 2);
+
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await picker.fill(path);
+  await court.waitFor();
+  assert.equal(
+    await page.getByRole("option", { name: /Create new category/ }).count(),
+    0,
+  );
+  await court.click();
+  assert.equal(await picker.inputValue(), "Supreme Court");
+  await until(() => row.categoryId === leaf);
+  await picker.fill("Constitution");
+  await group.waitFor({ state: "hidden" });
+  await unfiled.click();
+  await until(() => row.categoryId === category);
 });

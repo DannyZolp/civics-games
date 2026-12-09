@@ -7,6 +7,7 @@ import { chromium } from "playwright-core";
 const partA = "10000000-0000-4000-8000-000000000001";
 const partB = "10000000-0000-4000-8000-000000000002";
 const category = "20000000-0000-4000-8000-000000000001";
+const folder = { id: "20000000-0000-4000-8000-000000000003", name: "Government" };
 const otherCategory = "20000000-0000-4000-8000-000000000002";
 const initial = {
   text: "Question from source",
@@ -74,14 +75,14 @@ async function openImport(
       newCategories.push(row.name);
       return route.fulfill({
         status: 201,
-        json: { id: otherCategory, name: row.name, parentId: null },
+        json: { id: otherCategory, name: row.name, folderId: null, folder: null },
       });
     }
     if (url.pathname === "/rest/v1/categories")
       return route.fulfill({
         json: [
-          { id: category, name: "History" },
-          { id: otherCategory, name: "Civics" },
+          { id: category, name: "History", folderId: null, folder: null },
+          { id: otherCategory, name: "Civics", folderId: folder.id, folder },
         ],
       });
     if (url.pathname === "/rest/v1/questions" && request.method() === "POST") {
@@ -209,8 +210,11 @@ test("saving edits to answers, logic and metadata preserves them on retry", asyn
     window.getSelection().addRange(range);
   });
   await page.keyboard.insertText(" AND ");
-  await page.getByRole("combobox", { name: "Category", exact: true }).click();
-  await page.getByRole("option", { name: "Civics", exact: true }).click();
+  await page.getByRole("combobox", { name: "Category", exact: true }).fill("Government");
+  await page
+    .getByRole("group", { name: "Government", exact: true })
+    .getByRole("option", { name: "Civics", exact: true })
+    .click();
   await page.getByRole("button", { name: "Private" }).click();
   const notes = page.getByRole("textbox", { name: "Notes", exact: true });
   await notes.fill("Reviewer notes");

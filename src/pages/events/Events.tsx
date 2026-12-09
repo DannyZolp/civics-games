@@ -46,18 +46,23 @@ export function Events() {
   );
   return (
     <Stack className={classes.page} gap="xl">
-      <AppBreadcrumbs current="Events" />
-      <Group justify="space-between">
-        <div>
-          <Title>Events</Title>
-          <Text c="dimmed">
-            Manage rounds, assign teams, and follow matchups as they happen.
-          </Text>
-        </div>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
-          Create event
-        </Button>
-      </Group>
+      <Stack component="header" gap="lg">
+        <AppBreadcrumbs current="Events" />
+        <Group justify="space-between">
+          <div>
+            <Title>Events</Title>
+            <Text c="dimmed" mt="xs">
+              Manage rounds, assign teams, and follow matchups as they happen.
+            </Text>
+          </div>
+          <Button
+            leftSection={<IconPlus size={16} aria-hidden="true" />}
+            onClick={() => setCreating(true)}
+          >
+            Create
+          </Button>
+        </Group>
+      </Stack>
       {live.length > 0 && (
         <section className={classes.livePanel}>
           <Group gap="xs" mb="md">

@@ -93,10 +93,10 @@ export function EventTeams({
           </Text>
         </div>
         <Button
-          leftSection={<IconPlus size={16} />}
+          leftSection={<IconPlus size={16} aria-hidden="true" />}
           onClick={() => open({ kind: "create" })}
         >
-          Create team
+          Create
         </Button>
       </Group>
       {!!teams.length && (

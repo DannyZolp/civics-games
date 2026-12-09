@@ -39,6 +39,25 @@
   background: var(--mantine-color-body);
 }
 
+.scoreboard[data-history] {
+  --mantine-color-dimmed: #d2e0e7;
+  --mantine-color-anchor: #b9e4ff;
+  --mantine-color-blue-light-color: #b9e4ff;
+  --mantine-primary-color-light-color: #b9e4ff;
+  --mantine-color-teal-light-color: #a9ecdc;
+  --mantine-color-gray-light-color: #e0e8ed;
+  --mantine-color-yellow-light-color: #ffdf91;
+  --mantine-primary-color-filled: #1763a4;
+  --mantine-primary-color-filled-hover: #165387;
+  border: 0;
+  background: #183649;
+  color: #fff;
+}
+
+.scoreboard[data-history] > :not(.scoreHeader) {
+  padding: 0 clamp(18px, 2.4vw, 32px) clamp(18px, 2.4vw, 32px);
+}
+
 .livePanel {
   border-radius: 12px;
 }
@@ -197,4 +216,29 @@
 .checkInCard label {
   cursor: pointer;
   font-weight: 600;
+}
+
+.pairings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pairingLink {
+  display: block;
+  padding: var(--mantine-spacing-md);
+  color: inherit;
+  text-decoration: none;
+  border-radius: inherit;
+}
+
+.pairingLink:hover,
+.pairingLink:focus-visible {
+  background: var(--mantine-primary-color-light);
+}
+
+.bracketTeam + .bracketTeam {
+  margin-top: var(--mantine-spacing-xs);
+  padding-top: var(--mantine-spacing-xs);
+  border-top: 1px solid var(--mantine-color-default-border);
 }

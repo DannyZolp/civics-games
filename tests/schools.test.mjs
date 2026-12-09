@@ -124,7 +124,7 @@ test("school directory creates a school, groups school teams, and links existing
   await page.goto("https://app.test/");
   await mount(page);
   await page.getByRole("link", { name: "Schools" }).click();
-  await page.getByRole("button", { name: "Create school" }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   let dialog = page.getByRole("dialog");
   await dialog.getByLabel("School name").fill("Lincoln");
   await dialog.getByRole("button", { name: "Create school" }).click();

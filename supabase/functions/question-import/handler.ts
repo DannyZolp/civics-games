@@ -48,15 +48,16 @@ export async function handleImport(request: Request): Promise<Response> {
       "Set OPENAI_API_KEY and OPENAI_QUESTION_IMPORT_MODEL in the Edge Function secrets.",
     );
 
-  const categories: { id: string; name: string }[] = [];
+  const categories: { id: string; name: string; folder: { name: string } | null }[] = [];
   const pageSize = 500;
   for (;;) {
     const { data: page, error } = await db
       .from("categories")
-      .select("id,name")
+      .select("id,name,folder:topic_folders(name)")
       .order("id")
       .range(categories.length, categories.length + pageSize - 1)
-      .abortSignal(request.signal);
+      .abortSignal(request.signal)
+      .overrideTypes<typeof categories, { merge: false }>();
     if (error) return reply(502, "Could not load question categories. Try again.");
     categories.push(...page);
     if (page.length < pageSize) break;

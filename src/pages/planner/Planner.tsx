@@ -2,10 +2,10 @@ import { notifications } from "@mantine/notifications";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Button,
-  Divider,
   Group,
   Paper,
   Stack,
+  Tabs,
   Text,
   TextInput,
   Title,
@@ -20,14 +20,14 @@ import {
 } from "@/api/planner/items";
 import { getExpandedFolders, saveExpandedFolders } from "@/api/planner/preferences";
 import { useWrite } from "@/hooks/useWrite";
-import { IconBooks } from "@tabler/icons-react";
 import { useLocation } from "wouter";
 import { AppBreadcrumbs } from "@/components/AppBreadcrumbs";
 import { folderPath } from "./folders";
 import type { PlannerItem, Plan } from "@/types/planner";
 import { PlanQuestionList } from "./PlanQuestionList";
 import { PlanExplorer } from "./PlanExplorer";
-import { QuestionPicker } from "./QuestionPicker";
+import { QuestionBrowser } from "@/pages/questions/questions";
+import explorer from "@/components/FolderList.module.css";
 import classes from "./planner.module.css";
 
 export function Planner({ itemId }: { itemId?: string }) {
@@ -131,12 +131,24 @@ function PlanEditor({
   refresh: () => Promise<void>;
   updatePlan: (changes: Partial<Plan>, previous?: Plan) => Promise<boolean>;
 }) {
-  const [choosingQuestions, setChoosingQuestions] = useState<Plan | null>(null);
   const [titleDraft, setTitleDraft] = useState<{
     value: string;
     original: string;
   } | null>(null);
   const titleButton = useRef<HTMLButtonElement>(null);
+  const [pendingSelection, setPendingSelection] = useState<string[] | null>(null);
+
+  async function selectQuestion(id: string, checked: boolean) {
+    const questionIds = checked
+      ? [...plan.questionIds, id]
+      : plan.questionIds.filter((questionId) => questionId !== id);
+    setPendingSelection(questionIds);
+    try {
+      await updatePlan({ questionIds });
+    } finally {
+      setPendingSelection(null);
+    }
+  }
 
   function finishTitleEdit() {
     setTitleDraft(null);
@@ -205,46 +217,39 @@ function PlanEditor({
           </UnstyledButton>
         </Title>
       )}
-      <Paper component="section" withBorder radius="md" p="lg">
-        <Stack>
-          <Group justify="space-between">
-            <Title order={2} size="h3">
-              Questions ({plan.questionIds.length})
-            </Title>
-            <Button
-              leftSection={<IconBooks size={16} />}
-              onClick={() => setChoosingQuestions(plan)}
-            >
-              Choose questions
-            </Button>
-          </Group>
-          <Divider />
-          {plan.questionIds.length ? (
-            <PlanQuestionList
-              ids={plan.questionIds}
-              busy={busy}
-              backupIds={plan.backupQuestionIds ?? []}
-              onChange={(questionIds) => updatePlan({ questionIds })}
-              planId={plan.id}
-              refresh={refresh}
-            />
-          ) : (
-            <Text c="dimmed" size="sm">
-              Choose questions from the bank to start this list.
-            </Text>
-          )}
-        </Stack>
-      </Paper>
-      {choosingQuestions && (
-        <QuestionPicker
-          selected={choosingQuestions.questionIds}
-          onClose={() => setChoosingQuestions(null)}
-          onSave={async (questionIds) => {
-            if (await updatePlan({ questionIds }, choosingQuestions))
-              setChoosingQuestions(null);
-          }}
-        />
-      )}
+      <Tabs defaultValue="added" keepMountedMode="display-none">
+        <Tabs.List aria-label="Script questions" mb="md">
+          <Tabs.Tab value="added">Added questions ({plan.questionIds.length})</Tabs.Tab>
+          <Tabs.Tab value="bank">Question bank</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="added">
+          <Paper withBorder radius="md" className={explorer.explorer}>
+            {plan.questionIds.length ? (
+              <PlanQuestionList
+                ids={plan.questionIds}
+                busy={busy}
+                backupIds={plan.backupQuestionIds ?? []}
+                onChange={(questionIds) => updatePlan({ questionIds })}
+                planId={plan.id}
+                refresh={refresh}
+              />
+            ) : (
+              <Text className={explorer.emptyRow}>
+                Choose questions in the Question bank tab to add them to this script.
+              </Text>
+            )}
+          </Paper>
+        </Tabs.Panel>
+        <Tabs.Panel value="bank">
+          <QuestionBrowser
+            selection={{
+              ids: pendingSelection ?? plan.questionIds,
+              busy,
+              onChange: selectQuestion,
+            }}
+          />
+        </Tabs.Panel>
+      </Tabs>
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ActionIcon,
+  Anchor,
   Button,
   Group,
   Menu,
@@ -124,6 +125,17 @@ export function CompetitionRounds({
             planId: event.hosted.event.roundPlans?.[round]?.planId ?? null,
           })
         }
+        createMatch={(round) =>
+          setMatchAction({
+            action: "create",
+            round,
+            expectedCount: rounds.length,
+            id: crypto.randomUUID(),
+            firstTeam: team,
+            position: rounds[round - 1].length + 1,
+            roundName: name(round),
+          })
+        }
         openMatchAction={(action, match, round, position) =>
           setMatchAction({
             action,
@@ -182,6 +194,8 @@ export function CompetitionRounds({
               {"label" in editor && (
                 <TextInput
                   label="Round name"
+                  autoFocus
+                  data-autofocus
                   placeholder={`Round ${editor.round}`}
                   value={editor.label}
                   onChange={(e) => setEditor({ ...editor, label: e.currentTarget.value })}
@@ -249,8 +263,9 @@ type RoundFoldersProps = {
   busy: boolean;
   setEditor: (editor: Editor) => void;
   editRound: (round: number) => void;
+  createMatch: (round: number) => void;
   openMatchAction: (
-    action: MatchAction["action"],
+    action: "edit" | "delete",
     match: HostMatch,
     round: number,
     position: number,
@@ -268,6 +283,7 @@ function RoundFolders({
   busy,
   setEditor,
   editRound,
+  createMatch,
   openMatchAction,
   move,
 }: RoundFoldersProps) {
@@ -358,13 +374,6 @@ function RoundFolders({
                   aria-label={`${roundName} matchups`}
                   className={`${folder.fileList} ${classes.roundContents}`}
                 >
-                  {!visible.length && (
-                    <li className={folder.emptyRow}>
-                      {team
-                        ? `No matchup for ${team} in this round.`
-                        : "No matchups in this round."}
-                    </li>
-                  )}
                   {visible.map(({ match, position }) => (
                     <li
                       key={match.id}
@@ -447,6 +456,26 @@ function RoundFolders({
                       </Link>
                     </li>
                   ))}
+                  <li
+                    className={`${folder.emptyRow} ${visible.length ? classes.addMatchRow : ""}`}
+                  >
+                    {!visible.length &&
+                      (team && matches.length
+                        ? `No matchup for ${team} in this round. `
+                        : "No matchups in this round. ")}
+                    <Anchor
+                      component="button"
+                      type="button"
+                      size="sm"
+                      c="blue"
+                      underline="always"
+                      aria-haspopup="dialog"
+                      onClick={() => createMatch(number)}
+                      disabled={busy}
+                    >
+                      {visible.length ? "Add matchup" : "Add matchup?"}
+                    </Anchor>
+                  </li>
                 </ul>
               )}
             </li>

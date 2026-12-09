@@ -1,39 +1,21 @@
-.editTrigger {
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.editTrigger:enabled:hover,
-.editTrigger:focus-visible {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-
-.answerTrigger {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.25em;
-  max-width: 100%;
-  text-align: start;
-}
-
+.questionText,
 .answerText {
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.answerTrigger:hover .answerText,
-.answerTrigger:focus-visible .answerText {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
+.headingInput {
+  border: 0;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-radius: 0;
+  padding: 0 0 0.15em;
+  font-family: var(--mantine-font-family-headings);
+  font-size: var(--mantine-h3-font-size);
+  font-weight: var(--mantine-h3-font-weight);
+  line-height: var(--mantine-h3-line-height);
 }
 
-.answerPencil {
-  flex: none;
-  align-self: end;
-  margin-bottom: 0.2em;
+.headingInput:focus {
+  border-color: var(--mantine-primary-color-filled);
 }

@@ -24,6 +24,7 @@ import { QuestionDifficulty } from "@/components/QuestionDifficulty";
 import { getQuestionsById } from "@/api/questions/questions";
 import { setBackupQuestion } from "@/api/planner/items";
 import type { Question } from "@/types/questions";
+import explorer from "@/components/FolderList.module.css";
 import classes from "./planner.module.css";
 
 export function PlanQuestionList({
@@ -67,7 +68,7 @@ export function PlanQuestionList({
       }}
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <ol className={classes.questions} aria-label="Script questions" aria-busy={busy}>
+        <ol className={explorer.fileList} aria-label="Script questions" aria-busy={busy}>
           {ids.map((id, index) => (
             <QuestionRow
               key={id}
@@ -159,17 +160,16 @@ function QuestionRow({
   return (
     <li
       ref={setNodeRef}
-      className={classes.questionRow}
+      className={`${explorer.fileRow} ${classes.questionRow}`}
       data-dragging={isDragging || undefined}
       style={{ transform: CSS.Transform.toString(transform), transition }}
     >
-      <span className={classes.questionNumber} aria-hidden="true">
-        {number}.
-      </span>
       <ActionIcon
         ref={setActivatorNodeRef}
         className={classes.dragHandle}
+        bg="transparent"
         variant="subtle"
+        size="sm"
         color="gray"
         {...attributes}
         {...listeners}
@@ -177,10 +177,13 @@ function QuestionRow({
         aria-label={`Reorder question ${number}`}
         title="Drag to reorder"
       >
-        <IconGripVertical size={18} />
+        <IconGripVertical size={14} aria-hidden="true" />
       </ActionIcon>
+      <span className={classes.questionNumber} aria-hidden="true">
+        {number}.
+      </span>
       <div className={classes.questionText}>
-        <Text size="sm" fw={isBackup ? 400 : 500} c={isBackup ? "dimmed" : undefined}>
+        <Text size="sm" fw={isBackup ? 400 : 600} c={isBackup ? "dimmed" : undefined}>
           {isBackup && <strong>Backup · </strong>}
           {question?.text ?? "Question unavailable"}
         </Text>
@@ -195,10 +198,9 @@ function QuestionRow({
         <Menu.Target>
           <ActionIcon
             variant="subtle"
-            size="sm"
             color="gray"
             disabled={busy}
-            className={classes.questionActions}
+            className={explorer.itemActions}
             aria-label={`Actions for question ${number}`}
             title="Question actions"
           >

@@ -1,7 +1,11 @@
-import { QuestionNotesEditor } from "@/components/QuestionNotesEditor";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useLocation } from "wouter";
+import { useQuestionHref } from "../useQuestionHref";
+import { categoryChoices, filterTopicOptions } from "../topicPath";
+import classes from "./ViewQuestion.module.css";
 import {
   Button,
+  Fieldset,
   Group,
   Input,
   Popover,
@@ -12,6 +16,8 @@ import {
   Stack,
   Switch,
   Text,
+  Textarea,
+  VisuallyHidden,
 } from "@mantine/core";
 import { IconLock, IconWorld } from "@tabler/icons-react";
 import { notifications } from "@mantine/notifications";
@@ -20,38 +26,88 @@ import { questionLevels, type Category, type Question } from "@/types/questions"
 import { useAnswerFields } from "../useAnswerFields";
 import { questionHasValues, type QuestionAutosave } from "./QuestionAutosave";
 
-export function AnswerEditor({
-  initial,
+export function QuestionContentEditor({
+  question,
   edits,
-  onClose,
 }: {
-  initial: Question;
+  question: Question;
   edits: QuestionAutosave;
-  onClose: () => void;
 }) {
-  const fields = useAnswerFields(initial, {}, true, false, true);
+  const [answerBase, setAnswerBase] = useState(question);
+  const [draftText, setDraftText] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const fields = useAnswerFields(answerBase, {}, true, saving);
+  const text = draftText ?? question.text;
+  const [, navigate] = useLocation();
+  const href = useQuestionHref();
+  async function finish() {
+    if (!text.trim() || fields.invalid || saving) return;
+    setSaving(true);
+    if (!questionHasValues(answerBase, fields.values)) {
+      edits.change("answers", fields.values, 0, {
+        answer_parts: answerBase.answer_parts,
+        answerEvaluationExpression: answerBase.answerEvaluationExpression,
+      });
+      setAnswerBase({ ...answerBase, ...fields.values });
+    }
+    const saved = await edits.savePending();
+    if (!mounted.current) return;
+    if (saved) navigate(href(question.id));
+    else setSaving(false);
+  }
   return (
-    <Stack>
-      {fields.fields}
-      <Group gap="xs">
+    <>
+      <Group align="flex-start" wrap="nowrap">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <VisuallyHidden component="h1">Edit question</VisuallyHidden>
+          <Textarea
+            aria-label="Question"
+            required
+            autosize
+            variant="unstyled"
+            classNames={{ input: classes.headingInput }}
+            readOnly={saving}
+            value={text}
+            error={!text.trim() ? "Enter a question." : undefined}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              setDraftText(value);
+              if (value.trim())
+                edits.change("text", { text: value.trim() }, 450, {
+                  text: question.text,
+                });
+            }}
+            onBlur={() => {
+              edits.flush("text");
+              if (text.trim()) setDraftText(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setDraftText(null);
+                event.currentTarget.blur();
+              }
+            }}
+          />
+        </div>
         <Button
-          size="sm"
-          disabled={fields.invalid || questionHasValues(initial, fields.values)}
-          onClick={() => {
-            edits.change("answers", fields.values, 0, {
-              answer_parts: initial.answer_parts,
-              answerEvaluationExpression: initial.answerEvaluationExpression,
-            });
-            onClose();
-          }}
+          onClick={finish}
+          loading={saving}
+          disabled={fields.invalid || !text.trim()}
         >
-          Save answer
-        </Button>
-        <Button size="sm" variant="default" onClick={onClose}>
-          Cancel
+          Done
         </Button>
       </Group>
-    </Stack>
+      <Fieldset disabled={saving} variant="unstyled">
+        {fields.fields}
+      </Fieldset>
+    </>
   );
 }
 
@@ -59,10 +115,12 @@ export function QuestionMetadata({
   question,
   categories,
   edits,
+  onCategoryCreated,
 }: {
   question: Question;
   categories: Category[];
   edits: QuestionAutosave;
+  onCategoryCreated: () => Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [search, setSearch] = useState("");
@@ -77,8 +135,7 @@ export function QuestionMetadata({
     ...created.filter((item) => !categories.some((category) => category.id === item.id)),
   ];
   const name = search.trim();
-  const canCreate =
-    name && !options.some((item) => item.name.toLowerCase() === name.toLowerCase());
+  const choices = categoryChoices(options, name);
 
   function dismissConfirmation() {
     setConfirming(false);
@@ -106,13 +163,14 @@ export function QuestionMetadata({
           searchable
           clearable
           placeholder="Search or create a category"
+          filter={filterTopicOptions}
           searchValue={search}
           onSearchChange={setSearch}
           value={creating ? "creating" : question.categoryId}
           data={[
-            ...options.map((category) => ({ value: category.id, label: category.name })),
+            ...choices.data,
             ...(creating ? [{ value: "creating", label: creating }] : []),
-            ...(canCreate && name !== creating
+            ...(choices.canCreate && name !== creating
               ? [{ value: "create", label: `Create new category “${name}”` }]
               : []),
           ]}
@@ -127,6 +185,7 @@ export function QuestionMetadata({
             try {
               const category = await createCategory(name);
               setCreated((all) => [...all, category]);
+              void onCategoryCreated();
               if (request === categoryRequest.current)
                 edits.change("categoryId", { categoryId: category.id }, 0, {
                   categoryId: question.categoryId,
@@ -256,18 +315,6 @@ export function QuestionMetadata({
           />
         </Input.Wrapper>
       </SimpleGrid>
-      <QuestionNotesEditor
-        value={question.internalNotes ?? ""}
-        onChange={(markdown, previous) =>
-          edits.change(
-            "internalNotes",
-            { internalNotes: markdown.trim() ? markdown : null },
-            450,
-            { internalNotes: previous || null },
-          )
-        }
-        onBlur={() => edits.flush("internalNotes")}
-      />
     </Stack>
   );
 }

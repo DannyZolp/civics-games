@@ -20,3 +20,24 @@ export function saveCompetitionMatch(
     }),
   );
 }
+
+export function createCompetitionMatch(
+  event: string,
+  season: string,
+  round: number,
+  expectedCount: number,
+  id: string,
+  { name, teams }: MatchChanges,
+) {
+  return result(
+    database().rpc("create_competition_match", {
+      target: event,
+      season,
+      target_round: round,
+      expected_count: expectedCount,
+      match_id: id,
+      label: name,
+      participants: teams,
+    }),
+  );
+}

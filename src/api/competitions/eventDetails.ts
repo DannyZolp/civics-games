@@ -32,3 +32,13 @@ export function editEventTeam(
     }),
   );
 }
+
+export function createCompetitionTeam(eventId: string, season: string, name: string) {
+  return result(
+    database().rpc("create_competition_team", {
+      target: eventId,
+      season,
+      team_name: name,
+    }),
+  );
+}

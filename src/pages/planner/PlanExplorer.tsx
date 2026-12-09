@@ -129,7 +129,7 @@ export function PlanExplorer({
       <Group justify="space-between">
         <div className={classes.heading}>
           <Title order={1}>Judge Scripts</Title>
-          <Text c="dimmed" size="sm" mt={4}>
+          <Text c="dimmed" mt="xs">
             Prepare questions for upcoming rounds and keep scripts from past rounds.
           </Text>
         </div>

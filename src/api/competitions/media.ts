@@ -103,11 +103,17 @@ export type MatchRecording = Pick<EventClip, "id" | "part"> & {
   lines: { number: number; startMs: number; text: string }[];
 };
 
+// Snapshot-only matches have display IDs and cannot be linked to recording parts.
+export function supportsMatchRecordings(matchId: string) {
+  return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(matchId);
+}
+
 export async function getMatchTranscription(
   eventId: string,
   matchId: string,
   signal: AbortSignal,
-) {
+): Promise<MatchRecording[]> {
+  if (!supportsMatchRecordings(matchId)) return [];
   return (await result(
     database()
       .rpc("matchup_transcription", {

@@ -20,4 +20,10 @@ export type Question = QuestionInput & {
   updatedAt: string;
 };
 
-export type Category = { id: string; name: string; parentId: string | null };
+export type TopicFolder = { id: string; name: string };
+export type Category = {
+  id: string;
+  name: string;
+  folderId: string | null;
+  folder: TopicFolder | null;
+};

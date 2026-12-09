@@ -132,15 +132,24 @@ export function NewQuestion({
 
   function goToStep(step: number, focusError = false) {
     if (busy || pending.current) return;
+    const previousFocus = document.activeElement;
     setActiveStep(step);
     requestAnimationFrame(() => {
       const panel = panels.current[step];
+      // A user may have already focused a field by the time the new step is visible.
+      if (
+        !panel ||
+        panel.hidden ||
+        (document.activeElement !== previousFocus &&
+          document.activeElement !== document.body)
+      )
+        return;
       const invalid = focusError
-        ? panel?.querySelector<HTMLElement>(
+        ? panel.querySelector<HTMLElement>(
             'input[aria-invalid="true"], textarea[aria-invalid="true"], [contenteditable="true"][aria-invalid="true"]',
           )
         : null;
-      const firstInput = panel?.querySelector<HTMLElement>(
+      const firstInput = panel.querySelector<HTMLElement>(
         'input:not([type="hidden"]), textarea, [contenteditable="true"]',
       );
       (invalid ?? firstInput)?.focus();

@@ -57,6 +57,7 @@ async function open(
   t,
   {
     initialPlan,
+    initialQuestions = [],
     ambiguous = false,
     fail = false,
     parseFailure = false,
@@ -72,7 +73,7 @@ async function open(
       `**${d.isBackup ? "Backup question" : "Question"}**\n\n${d.input.text}\n\n**Answer**\n\nDraft answer`,
   );
   let plan = initialPlan,
-    questions = [];
+    questions = initialQuestions;
   const page = await browser.newPage();
   t.after(() => page.close());
   page.setDefaultTimeout(6500);
@@ -95,6 +96,15 @@ async function open(
       plan = item;
       return route.fulfill({ status: 204, body: "" });
     }
+    if (path === "set_script_question_backup") {
+      const { script_id, target_question, checked } = req.postDataJSON();
+      assert.equal(script_id, plan.id);
+      const ids = new Set(plan.backupQuestionIds);
+      if (checked) ids.add(target_question);
+      else ids.delete(target_question);
+      plan = { ...plan, backupQuestionIds: [...ids] };
+      return route.fulfill({ status: 204 });
+    }
     if (path === "plans" && req.method() === "DELETE") {
       assert.equal(url.searchParams.get("id"), "eq." + plan.id);
       assert.equal(url.searchParams.get("name"), "eq." + plan.name);
@@ -103,7 +113,14 @@ async function open(
       return route.fulfill({ json: [deleted] });
     }
     if (path === "planner_preferences") return route.fulfill({ json: { expanded: [] } });
-    if (path === "questions") return route.fulfill({ json: questions });
+    if (path === "questions")
+      return route.fulfill({
+        json: questions,
+        headers: {
+          "content-range": `*/${questions.length}`,
+          "access-control-expose-headers": "content-range",
+        },
+      });
     if (path === "categories") return route.fulfill({ json: [] });
     if (path === "parse-judge-script") {
       parsed.push(req.postData());
@@ -200,8 +217,9 @@ test("pasted import saves an ordinary script with reviewed answers, order and ba
   await page.getByRole("button", { name: "Save script", exact: true }).click();
   await page.getByRole("alert").filter({ hasText: "Temporary failure" }).waitFor();
   await page.getByRole("button", { name: "Save script", exact: true }).click();
-  await page.getByRole("heading", { name: "Questions (2)" }).waitFor();
-  await page.getByRole("button", { name: "Choose questions" }).waitFor();
+  await page.getByRole("tab", { name: "Added questions (2)" }).waitFor();
+  await page.getByRole("tab", { name: "Question bank" }).click();
+  await page.getByRole("textbox", { name: "Search questions" }).waitFor();
   assert.deepEqual(writes, []);
   assert.equal(saves[1].script_name, "Past round");
   assert.equal(new URL(page.url()).pathname, "/judge-scripts/" + saves[1].script_id);
@@ -227,7 +245,7 @@ test("script import asks which identical bank record to use and supports cancell
   await page.getByRole("button", { name: "Start review" }).click();
   await page.getByRole("button", { name: "Use this bank question" }).nth(1).click();
   await page.getByRole("button", { name: "Save script", exact: true }).click();
-  await page.getByRole("heading", { name: "Questions (1)" }).waitFor();
+  await page.getByRole("tab", { name: "Added questions (1)" }).waitFor();
   assert.equal(saves[0].entries[0].id, "20000000-0000-4000-8000-000000000014");
   assert.equal(saves[0].entries[0].newQuestion, undefined);
 });
@@ -325,7 +343,7 @@ test("reviewer can create the parsed version of a close match and skip another q
   await page.getByText("2 questions detected · 2 reviewed · 1 skipped").waitFor();
   assert.deepEqual(saves, []);
   await page.getByRole("button", { name: "Save script", exact: true }).click();
-  await page.getByRole("heading", { name: "Questions (1)" }).waitFor();
+  await page.getByRole("tab", { name: "Added questions (1)" }).waitFor();
   const [entry] = saves[0].entries;
   assert.notEqual(entry.id, bank);
   assert.deepEqual(entry.reviewedMatchIds, [bank]);
@@ -358,4 +376,260 @@ test("judge script actions rename, cancel deletion and confirm deletion", async 
   await page.getByRole("dialog").getByRole("button", { name: "Delete script" }).click();
   await page.getByText("No judge scripts yet.").waitFor();
   assert.deepEqual(writes, ["save_planner_item", "plans"]);
+});
+
+test("the script question bank filters, previews usage on expansion and saves checkbox changes independently", async (t) => {
+  const { page } = await open(t, {
+    initialPlan: {
+      id: planId,
+      kind: "plan",
+      name: "Semifinal",
+      parentId: null,
+      questionIds: [],
+      backupQuestionIds: [],
+    },
+  });
+  const folder = { id: crypto.randomUUID(), name: "Government" };
+  const topic = {
+    id: crypto.randomUUID(),
+    name: "Judiciary",
+    folderId: folder.id,
+    folder,
+  };
+  await page.route("**/rest/v1/categories?**", (route) =>
+    route.fulfill({ json: [topic] }),
+  );
+  const question = {
+    ...draft(known).input,
+    ...candidate,
+    categoryId: topic.id,
+    answer_parts: [
+      ...candidate.answer_parts,
+      { id: "10000000-0000-4000-8000-000000000022", text: "The judiciary" },
+    ],
+    answerEvaluationExpression: answer + " OR 10000000-0000-4000-8000-000000000022",
+  };
+  const bankResponse = {
+    json: [question],
+    headers: {
+      "content-range": "0-0/1",
+      "access-control-expose-headers": "content-range",
+    },
+  };
+  let usageReads = 0;
+  await page.route("**/rest/v1/questions?**", (route) => route.fulfill(bankResponse));
+  await page.route("**/rest/v1/rpc/question_usage", (route) => {
+    assert.equal(route.request().postDataJSON().target_question, bank);
+    usageReads++;
+    return route.fulfill({
+      json: { scripts: [], lastAskedAt: "2026-03-09", timesAsked: 2 },
+    });
+  });
+  await page.route("**/rest/v1/rpc/search_questions?**", (route) => {
+    assert.equal(route.request().postDataJSON().search_term, "branch");
+    return route.fulfill(bankResponse);
+  });
+  await page.route("**/rest/v1/rpc/questions_in_topic?**", (route) => {
+    assert.deepEqual(route.request().postDataJSON(), {
+      root_topic: topic.id,
+      search_term: "branch",
+    });
+    return route.fulfill(bankResponse);
+  });
+  await page.getByRole("link", { name: /Semifinal/ }).click();
+  const bankTab = page.getByRole("tab", { name: "Question bank" });
+  const search = page.getByRole("textbox", { name: "Search questions" });
+  assert.equal(await search.isVisible(), false);
+  await bankTab.click();
+  await search.fill("branch");
+  const toggle = page.getByRole("button", { name: known, exact: true });
+  await toggle.waitFor();
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  await filters.click();
+  await page.getByRole("menuitemcheckbox", { name: "Difficulty" }).click();
+  await page.getByRole("combobox", { name: "Difficulty" }).click();
+  await page.getByRole("option", { name: "Low", exact: true }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await filters.click();
+  await page.getByRole("menuitemcheckbox", { name: "Topic" }).click();
+  await page.getByRole("combobox", { name: "Topic", exact: true }).fill(folder.name);
+  await page
+    .getByRole("group", { name: "Government", exact: true })
+    .getByRole("option", { name: "Judiciary", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: /^Topic/ })
+    .getByRole("button", { name: "Done" })
+    .click();
+  await page
+    .getByRole("link", { name: "Filter by topic Government / Judiciary" })
+    .waitFor();
+  const check = page.getByRole("checkbox", { name: `Include ${known} in script` });
+  await check.check();
+  await page.getByRole("tab", { name: "Added questions (1)" }).click();
+  const added = page.getByRole("tabpanel", { name: "Added questions (1)" });
+  await added
+    .getByRole("list", { name: "Script questions" })
+    .getByText(known, { exact: false })
+    .waitFor();
+  assert.equal(await search.isVisible(), false);
+  await bankTab.click();
+  assert.equal(await search.inputValue(), "branch");
+  assert.equal(await check.isChecked(), true);
+
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(usageReads, 0);
+  await toggle.press("Enter");
+  await page.getByText("Last asked: March 9, 2026").waitFor();
+  await page.getByText("Times asked: 2").waitFor();
+  await page.getByText("Answer logic: Part 1 OR Part 2").waitFor();
+  assert.equal(
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "The judiciary" })
+      .last()
+      .innerText(),
+    "The judiciary",
+  );
+  assert.equal(await check.isChecked(), true);
+  await toggle.press("Space");
+  await page.getByText("Full answer", { exact: true }).waitFor({ state: "hidden" });
+  await check.uncheck();
+  await page.getByRole("tab", { name: "Added questions (0)" }).waitFor();
+  assert.equal(usageReads, 1);
+  await toggle.click();
+  await page.getByText("Full answer", { exact: true }).waitFor();
+  await toggle.click();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  const url = new URL(page.url());
+  assert.equal(url.pathname, "/judge-scripts/" + planId);
+  assert.equal(url.searchParams.get("level"), "low");
+  assert.equal(url.searchParams.get("topic"), topic.id);
+});
+
+test("added questions use the script explorer styling and reorder from the left-hand handle", async (t) => {
+  const other = crypto.randomUUID();
+  const plan = {
+    kind: "plan",
+    id: planId,
+    name: "Final",
+    parentId: null,
+    questionIds: [bank, other],
+    backupQuestionIds: [],
+  };
+  const { page } = await open(t, {
+    initialPlan: plan,
+    initialQuestions: [
+      { ...draft(known).input, id: bank },
+      { ...draft(fresh).input, id: other },
+    ],
+  });
+  const script = page.getByRole("link", { name: "Final", exact: true });
+  const parent = script.locator("..");
+  const style = (el) => {
+    const css = getComputedStyle(el);
+    return {
+      background: css.backgroundColor,
+      gap: css.columnGap,
+      padding: css.padding,
+      radius: css.borderRadius,
+      minHeight: css.minHeight,
+    };
+  };
+  await script.hover();
+  const hovered = await parent.evaluate(style);
+  assert.notEqual(hovered.background, "rgba(0, 0, 0, 0)");
+  await page.mouse.move(0, 0);
+  const idle = await parent.evaluate(style);
+  await script.click();
+  const list = page.getByRole("list", { name: "Script questions" });
+  const first = list.getByRole("listitem").first();
+  const number = first.getByText("1.", { exact: true });
+  const grip = first.getByRole("button", { name: "Reorder question 1" });
+  const handleBackground = () =>
+    grip.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await first.getByText(known, { exact: true }).waitFor();
+  await page.mouse.move(0, 0);
+  assert.deepEqual(await first.evaluate(style), idle);
+  assert.equal(await handleBackground(), "rgba(0, 0, 0, 0)");
+  await grip.hover();
+  assert.equal(await handleBackground(), "rgba(0, 0, 0, 0)");
+  assert.deepEqual(await first.evaluate(style), hovered);
+  const [handleBox, numberBox, textBox] = await Promise.all([
+    grip.boundingBox(),
+    number.boundingBox(),
+    first.getByText(known, { exact: true }).boundingBox(),
+  ]);
+  assert.ok(
+    handleBox.x + handleBox.width <= numberBox.x &&
+      numberBox.x + numberBox.width <= textBox.x,
+  );
+  await page.mouse.move(0, 0);
+  await grip.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(
+    await grip.evaluate(
+      (el) =>
+        el.matches(":focus-visible") && parseFloat(getComputedStyle(el).outlineWidth) > 0,
+    ),
+    true,
+  );
+  assert.equal(await handleBackground(), "rgba(0, 0, 0, 0)");
+  assert.deepEqual(await first.evaluate(style), hovered);
+  await grip.press("Space", { delay: 80 });
+  await list.locator("[data-dragging]").waitFor();
+  await page
+    .getByText(`Draggable item ${bank} was moved over droppable area ${bank}.`, {
+      exact: true,
+    })
+    .waitFor({ state: "attached" });
+  await page.keyboard.press("ArrowDown");
+  await page
+    .getByText(`Draggable item ${bank} was moved over droppable area ${other}.`, {
+      exact: true,
+    })
+    .waitFor({ state: "attached" });
+  await page.keyboard.press("Space");
+  await first.getByText(fresh, { exact: true }).waitFor();
+  await page.reload();
+  await bundle(page);
+  await first.getByText(fresh, { exact: true }).waitFor();
+
+  const start = await grip.boundingBox();
+  const end = await list
+    .getByRole("button", { name: "Reorder question 2" })
+    .boundingBox();
+  const x = start.x + start.width / 2;
+  const y = start.y + start.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 8, { steps: 3 });
+  await list.locator("[data-dragging]").waitFor();
+  await page.mouse.move(x, end.y + end.height / 2, { steps: 8 });
+  await page
+    .getByText(`Draggable item ${other} was moved over droppable area ${bank}.`, {
+      exact: true,
+    })
+    .waitFor({ state: "attached" });
+  await page.mouse.up();
+  await first.getByText(known, { exact: true }).waitFor();
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await first.getByRole("button", { name: "Actions for question 1" }).click();
+  const backup = page.getByRole("menuitemcheckbox", { name: "Backup Question" });
+  await backup.click();
+  await first.getByText("Backup ·", { exact: false }).first().waitFor();
+  await page.keyboard.press("Escape");
+  await first.getByRole("button", { name: "Actions for question 1" }).click();
+  await page.getByRole("menuitem", { name: "Remove from script" }).click();
+  await page.getByRole("tab", { name: "Added questions (1)" }).waitFor();
+  await first.getByText(fresh, { exact: true }).waitFor();
+  assert.equal(await grip.isDisabled(), true);
+  await first.hover();
+  assert.equal(await handleBackground(), "rgba(0, 0, 0, 0)");
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    true,
+  );
 });

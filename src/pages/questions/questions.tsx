@@ -1,6 +1,6 @@
 import type { QuestionPage } from "@/types/question-bank";
 import { AppBreadcrumbs } from "@/components/AppBreadcrumbs";
-import { QuestionDifficulty } from "@/components/QuestionDifficulty";
+import { QuestionBankRow, type ScriptSelection } from "./QuestionBankRow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "wouter";
 import { useQuery } from "@/hooks/useQuery";
@@ -12,7 +12,6 @@ import {
   Button,
   Group,
   Loader,
-  Menu,
   Pagination,
   Paper,
   Select,
@@ -21,7 +20,6 @@ import {
   Text,
   TextInput,
   Title,
-  Tooltip,
   UnstyledButton,
 } from "@mantine/core";
 import {
@@ -30,26 +28,23 @@ import {
   IconArrowsSort,
   IconChevronDown,
   IconChevronRight,
-  IconCopy,
-  IconDots,
-  IconWorld,
-  IconLock,
   IconSearch,
-  IconTrash,
 } from "@tabler/icons-react";
 import { questionPage } from "@/api/questions/questions";
 import { readQuestionFilters } from "@/api/questions/filters";
 import { QuestionFilterFields } from "./QuestionFilterFields";
 import { useQuestionHref } from "./useQuestionHref";
-import { ManageTopics } from "./ManageTopics";
-import { topicPath } from "./topicPath";
+import { topicLabel } from "./topicPath";
 import classes from "@/pages/questions/questions.module.css";
 
 export function QuestionBank() {
-  const [, navigate] = useLocation();
+  return <QuestionBrowser />;
+}
+
+export function QuestionBrowser({ selection }: { selection?: ScriptSelection }) {
+  const [location, navigate] = useLocation();
   const [params, setParams] = useSearchParams();
   const questionHref = useQuestionHref();
-  const [managingTopics, setManagingTopics] = useState(false);
   const search = params.get("q") ?? "";
   const dataParams = new URLSearchParams(params);
   dataParams.delete("controls");
@@ -104,6 +99,23 @@ export function QuestionBank() {
 
   const [result, setResult] = useState<QuestionPage | null>(null);
   const categories = useQuery(listCategories);
+  useEffect(() => {
+    const topic = filters.topic;
+    if (!topic || topic === "none" || !categories.data) return;
+    if (categories.data.some((entry) => entry.id.toLowerCase() === topic.toLowerCase()))
+      return;
+    // A saved bank URL may refer to a topic removed in the topic manager.
+    setParams(
+      (current) => {
+        if (current.get("topic") === topic) {
+          current.delete("topic");
+          current.delete("page");
+        }
+        return current;
+      },
+      { replace: true },
+    );
+  }, [categories.data, filters.topic, setParams]);
   const questionRequest = useRef<AbortController | null>(null);
   const term = search.trim();
   const offset = (pageNumber - 1) * limit;
@@ -160,40 +172,33 @@ export function QuestionBank() {
     const assigned = id ? categoriesById.get(id) : undefined;
     if (!assigned)
       return <Text size="sm">{id ? "Unknown category" : "Uncategorized"}</Text>;
-    const path = topicPath(assigned, categoriesById);
-    const label = path.map((topic) => topic.name).join(" / ");
+    const label = topicLabel(assigned);
+    const next = new URLSearchParams(params);
+    next.set("topic", assigned.id);
+    next.delete("page");
     return (
       <div className={classes.topicCell}>
         <div className={classes.topicPath} title={label} role="group" aria-label={label}>
-          {path.map((topic, index) => {
-            const next = new URLSearchParams(params);
-            next.set("topic", topic.id);
-            next.delete("page");
-            return (
-              <span key={topic.id}>
-                {index > 0 && (
-                  <>
-                    {" "}
-                    <IconChevronRight
-                      size={12}
-                      aria-hidden="true"
-                      className={classes.topicSeparator}
-                    />{" "}
-                  </>
-                )}
-                <Link
-                  href={`/questions?${next}`}
-                  replace
-                  className={classes.categoryLink}
-                  aria-label={`Filter by topic ${topic.name}`}
-                >
-                  {topic.name}
-                </Link>
-              </span>
-            );
-          })}
+          {assigned.folder && (
+            <>
+              {assigned.folder.name}{" "}
+              <IconChevronRight
+                size={12}
+                aria-hidden="true"
+                className={classes.topicSeparator}
+              />{" "}
+            </>
+          )}
+          <Link
+            href={`${selection ? location : "/questions"}?${next}`}
+            replace
+            className={classes.categoryLink}
+            aria-label={`Filter by topic ${label}`}
+          >
+            {assigned.name}
+          </Link>
         </div>
-        {path.length > 1 && (
+        {assigned.folder && (
           <ActionIcon
             className={classes.topicReveal}
             size="xs"
@@ -212,39 +217,28 @@ export function QuestionBank() {
 
   return (
     <Stack gap="lg">
-      <AppBreadcrumbs current="Question Bank" />
-      <div>
-        <Group justify="space-between" gap="md">
-          <Title order={1}>Question Bank</Title>
-          <Group gap="sm">
-            <Button variant="default" onClick={() => setManagingTopics(true)}>
-              Manage Topics
-            </Button>
-            <Link href={questionHref("import")} state={{ bankDistance: 1 }} asChild>
-              <Button component="a" variant="default">
-                Import
-              </Button>
-            </Link>
-            <Button component={Link} href={questionHref("new")}>
-              Create
-            </Button>
-          </Group>
-        </Group>
-        <Text c="dimmed" mt="xs">
-          Browse and search the question bank.
-        </Text>
-      </div>
-      {managingTopics && (
-        <ManageTopics
-          topics={categories.data}
-          onClose={() => setManagingTopics(false)}
-          onRefresh={async () => {
-            await Promise.all([categories.refresh(), loadQuestions()]);
-          }}
-          onDeleted={(id) => {
-            if (filters.topic === id) setFilter("topic", "");
-          }}
-        />
+      {!selection && (
+        <>
+          <AppBreadcrumbs current="Question Bank" />
+          <div>
+            <Group justify="space-between" gap="md">
+              <Title order={1}>Question Bank</Title>
+              <Group gap="sm">
+                <Link href={questionHref("import")} state={{ bankDistance: 1 }} asChild>
+                  <Button component="a" variant="default">
+                    Import
+                  </Button>
+                </Link>
+                <Button component={Link} href={questionHref("new")}>
+                  Create
+                </Button>
+              </Group>
+            </Group>
+            <Text c="dimmed" mt="xs">
+              Browse and search the question bank.
+            </Text>
+          </div>
+        </>
       )}
       <Paper withBorder radius="md" p="md">
         <Stack gap="md">
@@ -285,6 +279,9 @@ export function QuestionBank() {
             >
               <Table.Thead>
                 <Table.Tr>
+                  {selection && (
+                    <Table.Th scope="col" w={46} aria-label="Include in script" />
+                  )}
                   <Table.Th scope="col" w={36} aria-label="Visibility" />
                   <Table.Th scope="col" w="35%">
                     Question
@@ -338,101 +335,19 @@ export function QuestionBank() {
                       </UnstyledButton>
                     )}
                   </Table.Th>
-                  <Table.Th scope="col" w={40} aria-label="Actions" />
+                  {!selection && <Table.Th scope="col" w={40} aria-label="Actions" />}
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
                 {rows.map((question) => (
-                  <Table.Tr
+                  <QuestionBankRow
                     key={question.id}
-                    className={classes.questionRow}
-                    onClick={(event) => {
-                      if (
-                        event.target instanceof Element &&
-                        !event.target.closest("a, button")
-                      ) {
-                        navigate(questionHref(question.id));
-                      }
-                    }}
-                  >
-                    <Table.Td>
-                      <Tooltip label={question.public ? "Public" : "Private"}>
-                        <span
-                          role="img"
-                          aria-label={question.public ? "Public" : "Private"}
-                          style={{
-                            display: "inline-flex",
-                            verticalAlign: "middle",
-                            color: question.public
-                              ? "var(--mantine-color-teal-6)"
-                              : "var(--mantine-color-dimmed)",
-                          }}
-                        >
-                          {question.public ? (
-                            <IconWorld size={18} aria-hidden="true" />
-                          ) : (
-                            <IconLock size={18} aria-hidden="true" />
-                          )}
-                        </span>
-                      </Tooltip>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm" fw={500}>
-                        <Link
-                          className={classes.questionText}
-                          href={questionHref(question.id)}
-                        >
-                          {question.text}
-                        </Link>
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm" truncate="end">
-                        {question.answer_parts.map((part) => part.text).join("; ") ||
-                          "No answers"}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>{renderTopic(question.categoryId)}</Table.Td>
-                    <Table.Td>
-                      <QuestionDifficulty level={question.internalDifficulty} />
-                    </Table.Td>
-                    <Table.Td onClick={(event) => event.stopPropagation()}>
-                      <Group justify="flex-end" gap="xs" wrap="nowrap">
-                        <Menu position="bottom-end" withinPortal>
-                          <Menu.Target>
-                            <ActionIcon
-                              className={classes.questionActions}
-                              variant="subtle"
-                              size="sm"
-                              color="gray"
-                              aria-label={`Actions for ${question.text}`}
-                              style={{ flexShrink: 0 }}
-                            >
-                              <IconDots size={18} aria-hidden="true" />
-                            </ActionIcon>
-                          </Menu.Target>
-                          <Menu.Dropdown>
-                            <Menu.Item
-                              leftSection={<IconCopy size={16} aria-hidden="true" />}
-                              component={Link}
-                              href={questionHref(question.id, "duplicate")}
-                            >
-                              Duplicate
-                            </Menu.Item>
-                            <Menu.Divider />
-                            <Menu.Item
-                              color="red"
-                              leftSection={<IconTrash size={16} aria-hidden="true" />}
-                              component={Link}
-                              href={questionHref(question.id, "delete")}
-                            >
-                              Delete
-                            </Menu.Item>
-                          </Menu.Dropdown>
-                        </Menu>
-                      </Group>
-                    </Table.Td>
-                  </Table.Tr>
+                    question={question}
+                    topic={renderTopic(question.categoryId)}
+                    questionHref={questionHref}
+                    openQuestion={() => navigate(questionHref(question.id))}
+                    selection={selection}
+                  />
                 ))}
                 {(loading || (!error && !rows.length)) && (
                   <Table.Tr>

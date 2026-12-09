@@ -27,7 +27,6 @@ export function useAnswerFields(
   fieldNotes: QuestionFieldNotes,
   submitted: boolean,
   busy: boolean,
-  focusFirstInDialog = false,
 ) {
   const id = useId();
   // Preserve existing expressions and import feedback that need the logic editor.
@@ -112,7 +111,6 @@ export function useAnswerFields(
           {parts.map((part, index) => (
             <Group align="flex-start" wrap="nowrap" key={part.id}>
               <TextInput
-                data-autofocus={focusFirstInDialog && index === 0 ? true : undefined}
                 ref={(input) => {
                   if (input) partInputs.current.set(part.id, input);
                   else partInputs.current.delete(part.id);

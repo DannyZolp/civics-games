@@ -32,6 +32,9 @@ Deno.test(
     const original = globalThis.fetch;
     const first = question("First question?", "First answer");
     const second = question("Second question?", "Second answer");
+    const topics = [
+      { id: crypto.randomUUID(), name: "Courts", folder: { name: "Judiciary" } },
+    ];
     let script = true;
     let providerCalls = 0;
     try {
@@ -41,7 +44,13 @@ Deno.test(
         const path = new URL(request.url).pathname;
         if (path === "/auth/v1/user")
           return Response.json({ id: "user-id", aud: "authenticated" });
-        if (path === "/rest/v1/categories") return Response.json([]);
+        if (path === "/rest/v1/categories") {
+          assert.match(
+            new URL(request.url).searchParams.get("select") ?? "",
+            /folder:topic_folders\(name\)/,
+          );
+          return Response.json(topics);
+        }
         assert.equal(path, "/v1/responses");
         const body = await request.json();
         assert.equal(
@@ -49,6 +58,7 @@ Deno.test(
           script ? "script_questions" : "question_import",
         );
         assert.equal(JSON.parse(body.input).markdown, "Original script\nwith formatting");
+        assert.deepEqual(JSON.parse(body.input).categories, topics);
         assert.equal(body.store, false);
         providerCalls++;
         return Response.json({

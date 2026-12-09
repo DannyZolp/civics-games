@@ -1,27 +1,3 @@
-.seasonCard {
-  position: relative;
-}
-
-.seasonLink {
-  color: inherit;
-  text-decoration: none;
-}
-
-.seasonLink::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-}
-
-.seasonActions {
-  z-index: 1;
-}
-
-.seasonCard:has(.seasonLink:hover),
-.seasonCard:has(.seasonLink:focus-visible) {
-  border-color: var(--mantine-primary-color-filled);
-}
-
 .eventPage {
   container-type: inline-size;
 }
@@ -37,14 +13,40 @@
   min-width: 0;
 }
 
-.rounds .roundHeader,
-.rounds .matchRow {
+.rounds .roundHeader {
   display: flex;
   cursor: auto;
 }
 
 .rounds .roundContents {
   margin-inline-start: var(--folder-indent);
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  column-gap: 6px;
+}
+
+.roundContents > li {
+  grid-column: 1 / -1;
+}
+
+.rounds .matchRow,
+.rounds .matchRow > a,
+.roundContents .addMatchRow {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.rounds .matchRow {
+  cursor: auto;
+}
+
+.matchRow > a {
+  grid-column: 2 / -1;
+}
+
+.addMatchRow > button {
+  grid-column: 3;
+  justify-self: start;
 }
 
 .matchIcon {
@@ -56,7 +58,9 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .matchRow:not(:hover, :focus-within) .matchHandle {
+  .matchRow:not(:hover, :focus-within) .matchHandle,
+  .teamRow:not(:hover, :focus-within) .teamActions:not([aria-expanded="true"]),
+  .questionRow:not(:hover, :focus-within) .rulingMenu:not([aria-expanded="true"]) {
     opacity: 0;
   }
 }
@@ -79,4 +83,11 @@
   aspect-ratio: 16 / 9;
   border: 0;
   background: black;
+}
+
+.rulingMenu {
+  --ai-color: #d2e0e7;
+  --ai-hover: #294959;
+  --ai-hover-color: #fff;
+  flex: none;
 }

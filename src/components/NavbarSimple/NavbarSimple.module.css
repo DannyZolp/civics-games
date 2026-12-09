@@ -1,14 +1,16 @@
 .navbar {
   height: 100%;
   min-height: 0;
-  padding: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-md) 0 0;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
 }
 
 .navbarMain {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-inline: var(--mantine-spacing-md);
 }
 
 .header {
@@ -19,10 +21,21 @@
 }
 
 .footer {
-  padding-top: var(--mantine-spacing-md);
-  margin-top: var(--mantine-spacing-md);
+  flex: none;
+  padding: var(--mantine-spacing-xs);
   border-top: 1px solid
     light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+}
+
+.profile {
+  width: 100%;
+  gap: var(--mantine-spacing-sm);
+  text-align: start;
+}
+
+.identity {
+  min-width: 0;
+  flex: 1;
 }
 
 .link {
@@ -71,4 +84,11 @@
   width: 25px;
   height: 25px;
   flex-shrink: 0;
+}
+
+.subLinks {
+  margin: 0 0 var(--mantine-spacing-xs) 24px;
+  padding: 0 0 0 var(--mantine-spacing-xs);
+  list-style: none;
+  border-inline-start: 1px solid var(--mantine-color-default-border);
 }

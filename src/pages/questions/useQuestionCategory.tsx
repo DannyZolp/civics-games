@@ -1,6 +1,7 @@
 import { Select } from "@mantine/core";
 import { useState } from "react";
 import type { Category } from "@/types/questions";
+import { categoryChoices, filterTopicOptions } from "./topicPath";
 
 type CategoryOptions = {
   categories: Category[];
@@ -30,12 +31,9 @@ export function useQuestionCategory({
   const [options, setOptions] = useState(categories);
   const [search, setSearch] = useState("");
   const newName = search.trim();
+  const choices = categoryChoices(options, newName);
   const canCreate =
-    newName.length > 0 &&
-    newName.toLowerCase() !== pendingName?.toLowerCase() &&
-    !options.some(
-      ({ name }) => name.trim().toLocaleLowerCase() === newName.toLocaleLowerCase(),
-    );
+    choices.canCreate && newName.toLowerCase() !== pendingName?.toLowerCase();
   const invalid = id !== null && !options.some((category) => category.id === id);
 
   async function resolveId(createCategory: (name: string) => Promise<Category>) {
@@ -53,7 +51,7 @@ export function useQuestionCategory({
     return category.id;
   }
 
-  const data = options.map(({ id, name }) => ({ value: id, label: name }));
+  const data = [...choices.data];
   if (pendingName) data.push({ value: "__new_category__", label: pendingName });
   if (canCreate)
     data.push({
@@ -87,13 +85,7 @@ export function useQuestionCategory({
         }
         setSearch("");
       }}
-      filter={({ options, search }) =>
-        options.filter(
-          (option) =>
-            "label" in option &&
-            option.label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
-        )
-      }
+      filter={filterTopicOptions}
       nothingFoundMessage="No categories found"
       searchable
       clearable

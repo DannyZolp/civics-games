@@ -71,6 +71,24 @@ test("finished events saved to a season appear only in the season listing", asyn
     [unsaved.name, active.name, empty.name].sort(),
   );
   await page.getByRole("heading", { name: "Live matchups" }).waitFor();
+  const widths = [1280, 390];
+  async function headerGaps() {
+    const gaps = [];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      const breadcrumbs = await page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .boundingBox();
+      const title = await page.getByRole("heading", { level: 1 }).boundingBox();
+      gaps.push(title.y - (breadcrumbs.y + breadcrumbs.height));
+    }
+    return gaps;
+  }
+  const eventsGaps = await headerGaps();
+  const create = page.getByRole("button", { name: "Create", exact: true });
+  await create.locator("svg.tabler-icon-plus").waitFor();
+  await create.click();
+  await page.getByRole("dialog", { name: "Create event" }).waitFor();
   await page.goto("https://app.test/competitions/" + season);
   await mount(page);
   const link = page.getByRole("link", { name: archived.name });
@@ -78,4 +96,5 @@ test("finished events saved to a season appear only in the season listing", asyn
     await link.getAttribute("href"),
     "/competitions/" + season + "/" + archived.id,
   );
+  assert.deepEqual(eventsGaps, await headerGaps());
 });

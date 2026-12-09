@@ -110,9 +110,6 @@ export async function questionPage(
   return { rows: data as Question[], total: count };
 }
 
-export function listQuestions(signal: AbortSignal) {
-  return rows<Question>("questions", questionColumns, "id", signal);
-}
 export async function getQuestionsById(ids: string[], signal: AbortSignal) {
   const questions: Question[] = [];
   // Bound both the URL length and each response size for large plans.

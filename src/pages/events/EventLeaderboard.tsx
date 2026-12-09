@@ -23,6 +23,7 @@ export function EventLeaderboard({ event }: { event: HostedEvent }) {
         label: `${decisionTime.format(new Date(decision.recordedAt))} · Round ${match?.round ?? 1} · ${match?.room ?? "Matchup"} · Q${decision.questionNumber}`,
       };
     })
+    .filter((_, index) => !event.tiebreakMatchIds?.includes(history[index].matchId))
     .reverse();
   const rows = hostedStandings(event, asOf === "current" ? history.length : Number(asOf));
 
@@ -35,9 +36,11 @@ export function EventLeaderboard({ event }: { event: HostedEvent }) {
           </Title>
           <Text size="sm" c="dimmed">
             Each awarded question earns one point. Teams with equal totals share a rank.
+            {Boolean(event.tiebreakMatchIds?.length) &&
+              " Tiebreaker points count only in the tiebreaker."}
           </Text>
         </div>
-        {history.length > 0 && (
+        {snapshots.length > 0 && (
           <Select
             label="Standings as of"
             value={asOf}

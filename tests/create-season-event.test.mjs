@@ -42,7 +42,7 @@ test("creates a past-season event without files and plays media added externally
     end_ms: 59600,
     matchups: [{ team1: "North High", team2: "Unsure", start_ms: 14000, end_ms: 58000 }],
   };
-  await page.route("**/*", async (route) => {
+  const respond = async (route) => {
     const request = route.request();
     const address = new URL(request.url());
     if (address.hostname === "app.test")
@@ -71,6 +71,25 @@ test("creates a past-season event without files and plays media added externally
       }
       return route.fulfill({ json: target });
     }
+    if (resource === "teams") return route.fulfill({ json: [] });
+    if (resource === "create_competition_team") {
+      const { target, season: selectedSeason, team_name } = request.postDataJSON();
+      assert.equal(target, events[0].event_snapshot.id);
+      assert.equal(selectedSeason, season);
+      events[0].event_snapshot.teams.push(team_name);
+      return route.fulfill({ status: 204, body: "" });
+    }
+    if (resource === "edit_event_team") {
+      const { target, original, replacement, combine } = request.postDataJSON();
+      const event = events[0].event_snapshot;
+      assert.equal(target, event.id);
+      assert.ok(event.teams.includes(original));
+      assert.equal(combine, event.teams.includes(replacement));
+      event.teams = [
+        ...new Set(event.teams.map((team) => (team === original ? replacement : team))),
+      ];
+      return route.fulfill({ json: replacement });
+    }
     if (resource === "parse-event-video") {
       assert.deepEqual(request.postDataJSON(), { videoId: clipId });
       return route.fulfill({
@@ -89,7 +108,7 @@ test("creates a past-season event without files and plays media added externally
       approvedRounds = [bounds];
       Object.assign(events[0].event_snapshot, {
         roundCount: 2,
-        teams: ["North High", "Unsure #1"],
+        teams: [...events[0].event_snapshot.teams, "North High", "Unsure #1"],
         matches: [
           {
             id: crypto.randomUUID(),
@@ -134,7 +153,8 @@ test("creates a past-season event without files and plays media added externally
       return route.fulfill({ contentType: "text/html", body: "Player" });
     unexpected.push(request.url());
     return route.abort();
-  });
+  };
+  await page.route("**/*", respond);
   await page.goto("https://app.test/competitions");
   await mount(page);
   await page.getByRole("link", { name: "Season 2025" }).click();
@@ -159,10 +179,44 @@ test("creates a past-season event without files and plays media added externally
       event_date: "2025-03-18",
     }),
   );
+  await page.getByRole("tab", { name: "Teams (0)" }).click();
+  const teamTable = page.getByRole("table", { name: "Participating teams" });
+  await teamTable.getByText("No teams in this event yet.").waitFor();
+  const create = page.getByRole("button", { name: "Create", exact: true });
+  await create.click();
+  const createTeam = page.getByRole("dialog", { name: "Create team" });
+  await createTeam.getByLabel("Team name").fill("West");
+  await createTeam.getByRole("button", { name: "Create team" }).click();
+  const actions = teamTable.getByRole("button", {
+    name: "Actions for West",
+    exact: true,
+  });
+  await actions.waitFor();
+  await createTeam.waitFor({ state: "hidden" });
+  await create.hover();
+  assert.equal(await actions.evaluate((el) => getComputedStyle(el).opacity), "0");
+  await teamTable.getByRole("row", { name: /Show matchups for West/ }).hover();
+  assert.equal(await actions.evaluate((el) => getComputedStyle(el).opacity), "1");
+  await actions.hover();
+  await page.getByRole("tooltip", { name: "Team actions" }).waitFor();
+  await create.hover();
+  await actions.focus();
+  assert.equal(await actions.evaluate((el) => getComputedStyle(el).opacity), "1");
+  await actions.press("Enter");
+  await page.getByRole("menuitem", { name: "Edit team" }).press("Enter");
+  const edit = page.getByRole("dialog", { name: "Edit West" });
+  assert.equal(await edit.getByLabel("New team name").inputValue(), "West");
+  await edit.getByLabel("New team name").fill("West High");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await teamTable.getByRole("button", { name: "Actions for West High" }).waitFor();
+  assert.deepEqual(events[0].event_snapshot.teams, ["West High"]);
+
   await page.getByRole("tab", { name: "Media", exact: true }).click();
   await page.getByText("No videos have been uploaded for this event.").waitFor();
   hasMedia = true;
-  await page.getByRole("button", { name: "Refresh media" }).click();
+  assert.equal(await page.getByRole("button", { name: "Refresh media" }).count(), 0);
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await page.getByRole("tab", { name: "Media", exact: true }).click();
   await page.getByText("Final recording").waitFor();
   assert.equal(await page.getByRole("button", { name: /transcribe|upload/i }).count(), 0);
   await page.getByRole("button", { name: "Play part 1" }).click();
@@ -196,14 +250,29 @@ test("creates a past-season event without files and plays media added externally
     .waitFor();
   assert.equal(await page.getByRole("button", { name: "Create rounds" }).count(), 0);
   await page.getByRole("tab", { name: "Overview" }).click();
-  await page.getByText("2 teams · 2 rounds · 1 matchups").waitFor();
-  await page.getByRole("tab", { name: "Teams (2)" }).click();
+  await page.getByText("3 teams · 2 rounds · 1 matchups").waitFor();
+  await page.getByRole("tab", { name: "Teams (3)" }).click();
   assert.equal(new URL(page.url()).searchParams.get("tab"), "teams");
-  await page.getByRole("button", { name: "Edit teams" }).click();
-  await page
-    .getByRole("dialog", { name: "Edit event teams" })
-    .getByRole("button", { name: "Cancel" })
-    .click();
+  await teamTable.getByRole("button", { name: "Actions for West High" }).click();
+  await page.getByRole("menuitem", { name: "Combine teams" }).click();
+  const combine = page.getByRole("dialog", { name: "Combine West High" });
+  await combine.getByLabel("Team to keep").click();
+  await page.getByRole("option", { name: "North High" }).click();
+  await combine.getByRole("button", { name: "Combine teams" }).click();
+  await page.getByRole("tab", { name: "Teams (2)" }).waitFor();
+  const touchPage = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  });
+  await touchPage.route("**/*", respond);
+  await touchPage.goto(page.url());
+  await mount(touchPage);
+  const touchMenu = touchPage.getByRole("button", { name: "Actions for North High" });
+  assert.equal(await touchMenu.evaluate((el) => getComputedStyle(el).opacity), "1");
+  await touchMenu.tap();
+  await touchPage.getByRole("menuitem", { name: "Edit team" }).tap();
+  await touchPage.getByRole("dialog", { name: "Edit North High" }).waitFor();
+  await touchPage.close();
   await page
     .getByRole("tabpanel", { name: "Teams (2)" })
     .getByRole("button", { name: "Show matchups for North High" })

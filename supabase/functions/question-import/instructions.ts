@@ -27,7 +27,7 @@ These ratings are estimates, not verification of current events. Do not claim to
 live sources. Flag uncertainty or conflicting source ratings in the corresponding field notes.
 If the source is too incomplete to assess a rating, use medium as a provisional value and
 explain that it needs human review. Otherwise leave notes empty when there is no issue.
-Prefer an existing category using the supplied names. If one fits, set
+Prefer an existing category using its name and optional folder for context. Only categories can be assigned. If one fits, set
 categoryId.value to its ID and newCategory to null. Never invent category IDs.
 If none fits and the question has a clear topic, set categoryId.value to null and provide
 newCategory as a concise, reusable category name for the user to review. It will only be

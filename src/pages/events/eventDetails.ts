@@ -10,11 +10,28 @@ export function checkedInRoster(event: HostedEvent) {
   return event.teams.filter((team) => event.checkedInTeams?.includes(team));
 }
 
-export function schedulingError(event: HostedEvent, match: HostMatch) {
+export function roundRoster(event: HostedEvent, round: number) {
+  const eligible = event.roundEligibleTeams?.[round];
+  const checkedIn = checkedInRoster(event);
+  return eligible ? checkedIn.filter((team) => eligible.includes(team)) : checkedIn;
+}
+
+export function roundTiebreaks(event: HostedEvent, round: number) {
+  return Object.entries(event.roundTies ?? {}).flatMap(([source, ties]) =>
+    ties
+      .filter((tie) => Number(source) === round || tie.destination === round)
+      .map((tie) => ({ ...tie, source: Number(source) })),
+  );
+}
+
+export function schedulingError(
+  event: HostedEvent,
+  match: HostMatch,
+  eligible = roundRoster(event, match.round ?? 1),
+) {
   if (match.teams[0] === match.teams[1]) return "Choose two different teams.";
-  const eligible = checkedInRoster(event);
   if (!match.teams.every((team) => eligible.includes(team)))
-    return "Choose two teams checked in to this event.";
+    return "Choose two checked-in teams eligible for this round.";
   if (!event.rooms.includes(match.room)) return "Choose an event room.";
   const ids = matchupQuestions(match);
   if (
@@ -43,6 +60,13 @@ export function displayDate(date: string) {
 
 export function matchupQuestions(match: HostMatch) {
   return match.questionIds ?? [match.questionId];
+}
+
+export function historicalAward(match: HostMatch, position: number) {
+  const index = match.awardQuestionIds
+    ? match.awardQuestionIds.indexOf(matchupQuestions(match)[position])
+    : position;
+  return match.awards?.[index];
 }
 
 export function eventStatus(event: HostedEvent) {

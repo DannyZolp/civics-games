@@ -9,6 +9,29 @@ export async function saveCompetitionResult(competitionId: string, eventId: stri
   );
 }
 
+export function saveHistoricalRuling(
+  eventId: string,
+  match: HostMatch,
+  questionId: string | null,
+  award: "team1" | "team2" | "none",
+  overruled: boolean,
+  position?: number,
+  transcript?: { revision: string; index: number },
+) {
+  return result(
+    database().rpc("save_historical_ruling", {
+      target_event: eventId,
+      target_match: match.id,
+      previous_match: match,
+      target_question: questionId,
+      previous_position: position ?? null,
+      transcript_source: transcript ?? null,
+      point_to: award,
+      mark_overruled: overruled,
+    }),
+  );
+}
+
 type SavedResult = { competition_id: string; event_snapshot: HostedEvent };
 export async function listSeasonResults(seasonId: string, signal: AbortSignal) {
   const records = await rows<SavedResult>(
@@ -50,7 +73,11 @@ function hostedResult(event: HostedEvent): CompetitionEventResult {
     correct += decisions.filter((winner) => winner !== null).length;
   }
   for (const round of rounds) {
-    round.sort((a, b) => a.start.localeCompare(b.start) || a.room.localeCompare(b.room));
+    round.sort(
+      (a, b) =>
+        (a.start ?? "").localeCompare(b.start ?? "") ||
+        (a.room ?? "").localeCompare(b.room ?? ""),
+    );
   }
   return {
     slug: event.id,

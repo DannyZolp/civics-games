@@ -81,7 +81,7 @@ test("event setup saves inline and keeps drafts across refreshes and conflicting
   await name.fill("My draft");
   const roomName = page.getByLabel("Room name");
   await roomName.fill("West Hall");
-  await page.getByRole("tab", { name: /Rounds/ }).click();
+  await page.getByRole("tab", { name: "Round Configuration", exact: true }).click();
   await page.getByRole("tab", { name: "Event setup" }).click();
   assert.equal(await name.inputValue(), "My draft");
   assert.equal(await roomName.inputValue(), "West Hall");
@@ -207,7 +207,9 @@ test("event teams can be created, edited and removed from their own menu, and ro
   assert.equal(await page.getByText("Event questions", { exact: true }).count(), 0);
 
   await page.getByRole("tab", { name: /Teams/ }).click();
-  await page.getByRole("button", { name: "Create team" }).click();
+  const create = page.getByRole("button", { name: "Create", exact: true });
+  assert.ok(await create.locator("svg.tabler-icon-plus").isVisible());
+  await create.click();
   await dialog.getByRole("combobox", { name: /Team name/ }).fill("East");
   await page.getByRole("option", { name: "East" }).click();
   await dialog.getByRole("button", { name: "Create team" }).click();
@@ -220,7 +222,7 @@ test("event teams can be created, edited and removed from their own menu, and ro
     await page.getByRole("checkbox", { name: "Check in North High" }).isChecked(),
     true,
   );
-  await page.getByRole("tab", { name: /Rounds/ }).click();
+  await page.getByRole("tab", { name: "Round Configuration", exact: true }).click();
   assert.equal(await teamFilter.inputValue(), "North High");
   await page.getByRole("tab", { name: /Teams/ }).click();
   const eastActions = page.getByRole("button", { name: "Actions for East" });

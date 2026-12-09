@@ -6,36 +6,27 @@ select
 set local role authenticated;
 create temporary table topics as
 select
-	gen_random_uuid () root,
-	gen_random_uuid () leaf,
-	gen_random_uuid () twig,
-	gen_random_uuid () other;
-insert into categories (id, name)
+	gen_random_uuid () folder,
+	gen_random_uuid () first_topic,
+	gen_random_uuid () sibling,
+	gen_random_uuid () unfiled;
+insert into topic_folders (id, name)
 select
-	root,
-	'Root ' || root
+	folder,
+	'Folder ' || folder
+from
+	topics;
+insert into categories (id, name, folder_id)
+select
+	id,
+	'Topic ' || id,
+	parent
 from
 	topics
-union all
-select
-	other,
-	'Other ' || other
-from
-	topics;
-insert into categories (id, name, parent_id)
-select
-	leaf,
-	'Leaf ' || leaf,
-	root
-from
-	topics;
-insert into categories (id, name, parent_id)
-select
-	twig,
-	'Twig ' || twig,
-	leaf
-from
-	topics;
+	cross join lateral (
+		values (first_topic, folder),
+			(sibling, folder),
+			(unfiled, null::uuid)) t (id, parent);
 insert into questions (text, category_id, answer_parts, answer_evaluation_expression)
 select
 	prompt,
@@ -45,19 +36,20 @@ select
 from
 	topics
 	cross join lateral (
-		values ('Topicfixture powers', root),
-			('Topicfixture powers powers', leaf),
-			('Topicfixture history', twig),
-			('Topicfixture powers', other),
+		values ('Topicfixture powers', first_topic),
+			('Topicfixture powers powers', first_topic),
+			('Topicfixture history', first_topic),
+			('Topicfixture powers', sibling),
+			('Topicfixture powers', unfiled),
 			('Topicfixture powers', null::uuid)) q (prompt, topic);
 select
 	is ((
 			select
 				count(*)
 			from
-				questions_in_topic (root, '')),
+				questions_in_topic (first_topic, '')),
 			3::bigint,
-			'The parent includes direct and nested questions')
+			'A topic includes only its directly assigned questions')
 from
 	topics;
 select
@@ -65,19 +57,9 @@ select
 			select
 				count(*)
 			from
-				questions_in_topic (leaf, '')),
-			2::bigint,
-			'A child includes its own branch only')
-from
-	topics;
-select
-	is ((
-			select
-				count(*)
-			from
-				questions_in_topic (twig, '')),
+				questions_in_topic (sibling, '')),
 			1::bigint,
-			'A leaf returns its assigned question')
+			'Topics sharing a folder have independent results')
 from
 	topics;
 select
@@ -85,15 +67,27 @@ select
 			select
 				count(*)
 			from
-				questions_in_topic (gen_random_uuid (), '')),
+				questions_in_topic (unfiled, '')),
+			1::bigint,
+			'Unfiled topics can be filtered')
+from
+	topics;
+select
+	is ((
+			select
+				count(*)
+			from
+				questions_in_topic (folder, '')),
 			0::bigint,
-			'An unknown topic returns zero matches');
+			'A folder ID cannot serve as a topic filter')
+from
+	topics;
 select
 	is (array (
 			select
 				q.id
 			from
-				questions_in_topic (root, 'topicfixture powers')
+				questions_in_topic (first_topic, 'topicfixture powers')
 				with ordinality q
 			order by
 				q.ordinality), array (
@@ -103,10 +97,10 @@ select
 					search_questions ('topicfixture powers')
 					with ordinality q
 				where
-					q.category_id in (root, leaf, twig)
+					q.category_id = first_topic
 				order by
 					q.ordinality),
-				'A topic filter retains the search relevance order')
+				'Filtering a topic retains relevance order and excludes unrelated search hits')
 	from
 		topics;
 select

@@ -3,6 +3,7 @@ import { database, result } from "../client";
 type QuestionUsage = {
   scripts: { id: string; name: string; createdAt: string; isBackup: boolean }[];
   timesAsked: number;
+  lastAskedAt: string | null;
 };
 
 export async function getQuestionUsage(id: string, signal: AbortSignal) {

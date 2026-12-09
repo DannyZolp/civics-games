@@ -90,7 +90,12 @@ test("a blocked season links to the affected event so the organizer can remove t
   });
 
   async function confirmDeleteSeason() {
-    await page.getByRole("button", { name: "Actions for Past season" }).click();
+    const table = page.getByRole("table", { name: "Past Seasons" });
+    await table.getByRole("columnheader", { name: "Season", exact: true }).waitFor();
+    const row = table
+      .getByRole("row")
+      .filter({ has: page.getByRole("link", { name: "Past season", exact: true }) });
+    await row.getByRole("button", { name: "Actions for Past season" }).click();
     await page.getByRole("menuitem", { name: "Delete season" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete season" }).click();
   }

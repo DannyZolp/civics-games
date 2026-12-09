@@ -38,6 +38,19 @@ export function scheduleMatch(eventId: string, draft: HostMatch, previous?: Host
     }),
   );
 }
+export function scheduleRoundTiebreak(
+  eventId: string,
+  matchup: HostMatch,
+  destination: number,
+) {
+  return result(
+    database().rpc("schedule_round_tiebreak", {
+      target: eventId,
+      draft: { ...matchup, destination },
+    }),
+  );
+}
+
 export function startMatchup(eventId: string, matchId: string) {
   return result(database().rpc("start_match", { target: eventId, mid: matchId }));
 }

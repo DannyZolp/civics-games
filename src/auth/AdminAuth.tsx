@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   Alert,
   Button,
@@ -11,16 +11,11 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { UserContext } from "./UserContext";
 import type { Session } from "@supabase/supabase-js";
 import { Redirect, useLocation } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
-import {
-  authConfigured,
-  signInWithPassword,
-  signOutLocally,
-  watchSession,
-} from "@/api/auth/session";
+import { authConfigured, signInWithPassword, watchSession } from "@/api/auth/session";
 
 function SignInScreen({ checkingSession }: { checkingSession: boolean }) {
   const [submitting, setSubmitting] = useState(false);
@@ -123,32 +118,9 @@ export function AdminAuth({ children }: { children: ReactNode }) {
     const localPath = typeof returnTo === "string" && /^\/(?![/\\])/.test(returnTo);
     return <Redirect to={localPath ? returnTo : "/"} replace />;
   }
-  return <Fragment key={session.user.id}>{children}</Fragment>;
-}
-
-export function AccountActions() {
-  const [busy, setBusy] = useState(false);
-
-  async function signOut() {
-    if (!authConfigured || busy) return;
-    setBusy(true);
-    try {
-      const { error } = await signOutLocally();
-      if (error) throw error;
-    } catch {
-      notifications.show({
-        color: "red",
-        title: "Sign-out failed",
-        message: "Please try signing out again.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
-    <Button onClick={signOut} loading={busy} variant="subtle" size="compact-sm">
-      Sign out
-    </Button>
+    <UserContext.Provider key={session.user.id} value={session.user}>
+      {children}
+    </UserContext.Provider>
   );
 }

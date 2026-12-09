@@ -9,7 +9,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import {
   analyzeMatch,
   confirmMatchAnalysis,
@@ -24,6 +24,75 @@ import { useWrite } from "@/hooks/useWrite";
 
 type Analysis = NonNullable<MatchAnalysisReview["analysis"]>;
 
+export function TranscriptExchange({
+  q,
+  teams,
+}: {
+  q: ReviewedQuestions["questions"][number];
+  teams: [string, string];
+}) {
+  const teamName = (side: "team1" | "team2" | "unclear") =>
+    side === "unclear" ? "Team unclear" : teams[side === "team1" ? 0 : 1];
+  return (
+    <>
+      {q.attempts.map((a, j) => (
+        <Stack key={j} gap={2}>
+          <Text fw={600} size="sm">
+            Attempt {j + 1} · {teamName(a.team)} ·{" "}
+            {a.ruling === "accepted"
+              ? "Accepted"
+              : a.ruling === "rejected"
+                ? "Rejected"
+                : "Ruling unclear"}
+          </Text>
+          <Text>{a.answer ? `“${a.answer}”` : "Answer unclear"}</Text>
+          {a.judgeWords && <Text size="sm">Judge · “{a.judgeWords}”</Text>}
+        </Stack>
+      ))}
+      {!q.attempts.length && <Text size="sm">No answer was identifiable.</Text>}
+      <Text size="sm">
+        Rebound ·{" "}
+        {q.rebound === "offered"
+          ? "Offered"
+          : q.rebound === "not_offered"
+            ? "Not offered"
+            : "Unclear"}
+      </Text>
+      {q.judgeRuling && <Text size="sm">Final ruling · “{q.judgeRuling}”</Text>}
+    </>
+  );
+}
+
+function AnalysisPoints({
+  analysis,
+  official,
+  awards,
+}: {
+  analysis: ReviewedQuestions;
+  official: boolean;
+  awards?: (string | null)[];
+}) {
+  const { teams, questions } = analysis;
+  const uncertain = questions.filter((q) => q.award === "unclear").length;
+  return (
+    <Text fw={600}>
+      {official ? "Confirmed points" : "Points identified in the transcript"} ·{" "}
+      {teams
+        .map(
+          (team, i) =>
+            team +
+            " " +
+            (awards
+              ? awards.filter((teamName) => teamName === team).length
+              : questions.filter((q) => q.award === (i === 0 ? "team1" : "team2"))
+                  .length),
+        )
+        .join(" · ")}
+      {uncertain > 0 && ` · ${uncertain} unclear ${uncertain === 1 ? "award" : "awards"}`}
+    </Text>
+  );
+}
+
 export function AnalysisQuestions({
   analysis,
   official = false,
@@ -36,22 +105,9 @@ export function AnalysisQuestions({
     return <Text>No competition questions were identified in the transcript.</Text>;
   const teamName = (side: "team1" | "team2" | "unclear") =>
     side === "unclear" ? "Team unclear" : teams[side === "team1" ? 0 : 1];
-  const uncertain = questions.filter((q) => q.award === "unclear").length;
   return (
     <>
-      <Text fw={600}>
-        {official ? "Confirmed points" : "Points identified in the transcript"} ·{" "}
-        {teams
-          .map(
-            (team, i) =>
-              team +
-              " " +
-              questions.filter((q) => q.award === (i === 0 ? "team1" : "team2")).length,
-          )
-          .join(" · ")}
-        {uncertain > 0 &&
-          ` · ${uncertain} unclear ${uncertain === 1 ? "award" : "awards"}`}
-      </Text>
+      <AnalysisPoints analysis={analysis} official={official} />
       {questions.map((q, i) => {
         const seconds = Math.floor(q.startMs / 1000);
         return (
@@ -81,30 +137,7 @@ export function AnalysisQuestions({
                   ? `${q.script.backup ? "Backup script question" : "Script question"} · ${q.script.text}`
                   : "No confident script match"}
               </Text>
-              {q.attempts.map((a, j) => (
-                <Stack key={j} gap={2}>
-                  <Text fw={600} size="sm">
-                    Attempt {j + 1} · {teamName(a.team)} ·{" "}
-                    {a.ruling === "accepted"
-                      ? "Accepted"
-                      : a.ruling === "rejected"
-                        ? "Rejected"
-                        : "Ruling unclear"}
-                  </Text>
-                  <Text>{a.answer ? `“${a.answer}”` : "Answer unclear"}</Text>
-                  {a.judgeWords && <Text size="sm">Judge · “{a.judgeWords}”</Text>}
-                </Stack>
-              ))}
-              {!q.attempts.length && <Text size="sm">No answer was identifiable.</Text>}
-              <Text size="sm">
-                Rebound ·{" "}
-                {q.rebound === "offered"
-                  ? "Offered"
-                  : q.rebound === "not_offered"
-                    ? "Not offered"
-                    : "Unclear"}
-              </Text>
-              {q.judgeRuling && <Text size="sm">Final ruling · “{q.judgeRuling}”</Text>}
+              <TranscriptExchange q={q} teams={teams} />
             </Stack>
           </Paper>
         );
@@ -112,6 +145,11 @@ export function AnalysisQuestions({
     </>
   );
 }
+
+export type RenderMatchHistory = (
+  review: MatchAnalysisReview | undefined,
+  refresh: () => Promise<void>,
+) => ReactNode;
 
 type Confirmation = { draft: Analysis; resultVersion: string };
 
@@ -159,8 +197,12 @@ function ConfirmResults({
 
 export function MatchAnalysis({
   matchId,
+  confirmedAwards,
   onConfirmed,
+  renderHistory,
 }: {
+  renderHistory?: RenderMatchHistory;
+  confirmedAwards?: (string | null)[];
   matchId: string;
   onConfirmed: () => Promise<void>;
 }) {
@@ -173,20 +215,26 @@ export function MatchAnalysis({
   const official = review?.official;
   const draft = review?.analysis;
   const alreadyConfirmed = Boolean(official && official.revision === draft?.revision);
+  const canAnalyze = review?.hasScript && review.hasTranscript;
+  async function refreshResults() {
+    await Promise.all([query.refresh(), onConfirmed()]);
+  }
+  if (review && !canAnalyze && !draft && !official && !busy && !selection)
+    return renderHistory?.(review, refreshResults) ?? null;
   return (
-    <Stack gap="sm" p="md">
+    <Stack gap="sm" p={renderHistory ? undefined : "md"}>
       {!review ? (
         <QueryStatus {...query} />
       ) : (
         <>
-          {(review.analysis || (review.hasScript && review.hasTranscript)) && (
+          {(draft || canAnalyze) && (
             <Group justify="space-between">
               {review.analysis && (
                 <Text size="sm" c="dimmed">
                   AI review · {new Date(review.analysis.analyzedAt).toLocaleString()}
                 </Text>
               )}
-              {review.hasScript && review.hasTranscript && (
+              {canAnalyze && (
                 <Button
                   variant="light"
                   size="sm"
@@ -197,16 +245,6 @@ export function MatchAnalysis({
                 </Button>
               )}
             </Group>
-          )}
-          {!review.hasScript && (
-            <Text size="sm" c="dimmed">
-              Assign a judge script with questions to this round to analyze the match.
-            </Text>
-          )}
-          {!review.hasTranscript && (
-            <Text size="sm" c="dimmed">
-              Analysis requires a recording transcript bounded to this match.
-            </Text>
           )}
           {busy && (
             <Text size="sm" role="status">
@@ -219,7 +257,7 @@ export function MatchAnalysis({
               {new Date(official.confirmedAt).toLocaleString()}
             </Text>
           )}
-          {official && !alreadyConfirmed && (
+          {official && !alreadyConfirmed && !renderHistory && (
             <details>
               <summary>Confirmed question rulings</summary>
               <Stack gap="sm" mt="sm">
@@ -234,10 +272,18 @@ export function MatchAnalysis({
                   The match inputs have changed since this analysis.
                 </Alert>
               )}
-              <AnalysisQuestions
-                analysis={alreadyConfirmed && official ? official : draft}
-                official={alreadyConfirmed}
-              />
+              {renderHistory ? (
+                <AnalysisPoints
+                  analysis={alreadyConfirmed && official ? official : draft}
+                  official={alreadyConfirmed}
+                  awards={alreadyConfirmed ? confirmedAwards : undefined}
+                />
+              ) : (
+                <AnalysisQuestions
+                  analysis={alreadyConfirmed && official ? official : draft}
+                  official={alreadyConfirmed}
+                />
+              )}
               {!alreadyConfirmed && !draft.outdated && draft.questions.length > 0 && (
                 <Group>
                   <Button
@@ -257,13 +303,12 @@ export function MatchAnalysis({
               selection={selection}
               matchId={matchId}
               close={() => setSelection(null)}
-              refresh={async () => {
-                await Promise.all([query.refresh(), onConfirmed()]);
-              }}
+              refresh={refreshResults}
             />
           )}
         </>
       )}
+      {renderHistory?.(review, refreshResults)}
     </Stack>
   );
 }

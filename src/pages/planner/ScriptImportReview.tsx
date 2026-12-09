@@ -365,7 +365,8 @@ export function ScriptImportReview({
                 const topic = {
                   id: crypto.randomUUID(),
                   name: name.trim(),
-                  parentId: null,
+                  folderId: null,
+                  folder: null,
                 };
                 setNewTopics((current) => [...current, topic]);
                 return topic;

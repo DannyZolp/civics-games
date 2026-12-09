@@ -10,25 +10,35 @@ import {
   Stack,
   TextInput,
 } from "@mantine/core";
-import { checkedInRoster, matchupQuestions, schedulingError } from "./eventDetails";
+import { roundRoster, matchupQuestions, schedulingError } from "./eventDetails";
 import type { HostedEvent, HostMatch } from "@/types/events";
 
 type Props = {
   event: HostedEvent;
   match?: HostMatch;
+  tiebreakTeams?: [string, string];
   round: number;
   onSave: (match: HostMatch, previous?: HostMatch) => void;
   onClose: () => void;
 };
 
-export function MatchForm({ event, match, round, onSave, onClose }: Props) {
+export function MatchForm({
+  event,
+  match,
+  round,
+  onSave,
+  onClose,
+  tiebreakTeams,
+}: Props) {
   const [original] = useState(match);
-  const defaultQuestions = event.roundPlans?.[round]?.questionIds ?? [];
+  const defaultQuestions = tiebreakTeams
+    ? []
+    : (event.roundPlans?.[round]?.questionIds ?? []);
   const [draft, setDraft] = useState<HostMatch>(
     () =>
       match ?? {
         id: crypto.randomUUID(),
-        teams: ["", ""],
+        teams: tiebreakTeams ?? ["", ""],
         room: event.rooms.length === 1 ? event.rooms[0] : "",
         round,
         questionIds: defaultQuestions,
@@ -47,7 +57,9 @@ export function MatchForm({ event, match, round, onSave, onClose }: Props) {
     ...(roundPlan?.questionIds ?? []),
     ...originalQuestions,
   ]);
-  const questions = event.questions.filter((q) => allowedQuestions.has(q.id));
+  const questions = event.questions.filter(
+    (q) => tiebreakTeams || allowedQuestions.has(q.id),
+  );
   function isBackup(id: string) {
     if (
       original &&
@@ -57,7 +69,10 @@ export function MatchForm({ event, match, round, onSave, onClose }: Props) {
       return original.backupQuestionIds?.includes(id);
     return roundPlan?.backupQuestionIds?.includes(id);
   }
-  const teams = checkedInRoster(event);
+  const teams = tiebreakTeams ?? roundRoster(event, draft.round ?? 1);
+  const fixedPair = Boolean(
+    tiebreakTeams || (original && event.roundGenerated?.[original.round ?? 1]),
+  );
   const complete = Boolean(
     draft.teams.every(Boolean) &&
     draft.room &&
@@ -65,13 +80,21 @@ export function MatchForm({ event, match, round, onSave, onClose }: Props) {
     draft.start &&
     draft.end,
   );
-  const error = complete && schedulingError(event, draft);
+  const error = complete && schedulingError(event, draft, teams);
 
   return (
     <Modal
       opened
       centered
-      title={match ? "Edit matchup" : "Schedule matchup"}
+      title={
+        tiebreakTeams
+          ? match
+            ? "Edit tiebreaker"
+            : "Schedule tiebreaker"
+          : match
+            ? "Edit matchup"
+            : "Schedule matchup"
+      }
       onClose={onClose}
     >
       <form
@@ -83,11 +106,13 @@ export function MatchForm({ event, match, round, onSave, onClose }: Props) {
         <Stack>
           <Select
             label="Round"
+            disabled={fixedPair}
             required
             allowDeselect={false}
             data={Array.from({ length: event.roundCount ?? 1 }, (_, i) => ({
               value: String(i + 1),
               label: `Round ${i + 1}`,
+              disabled: Boolean(event.roundGenerated?.[i + 1]),
             }))}
             value={String(draft.round ?? 1)}
             onChange={(value) => {
@@ -97,9 +122,15 @@ export function MatchForm({ event, match, round, onSave, onClose }: Props) {
                 original && (original.round ?? 1) === next
                   ? matchupQuestions(original)
                   : (event.roundPlans?.[next]?.questionIds ?? []);
+              const eligible = roundRoster(event, next);
+              const [first, second] = draft.teams;
               setDraft({
                 ...draft,
                 round: next,
+                teams: [
+                  eligible.includes(first) ? first : "",
+                  eligible.includes(second) ? second : "",
+                ],
                 questionIds,
                 questionId: questionIds[0] ?? "",
               });
@@ -110,6 +141,7 @@ export function MatchForm({ event, match, round, onSave, onClose }: Props) {
               <Select
                 key={index}
                 label={`Team ${index + 1}`}
+                disabled={fixedPair}
                 required
                 searchable
                 placeholder="Choose a checked-in team"
@@ -172,7 +204,7 @@ export function MatchForm({ event, match, round, onSave, onClose }: Props) {
               Cancel
             </Button>
             <Button type="submit" disabled={!complete || Boolean(error)}>
-              Save matchup
+              {tiebreakTeams ? "Save tiebreaker" : "Save matchup"}
             </Button>
           </Group>
         </Stack>

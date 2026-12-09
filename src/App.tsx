@@ -15,6 +15,7 @@ import { Planner } from "@/pages/planner/Planner";
 import { MatchupDetails } from "@/pages/competitions/MatchupDetails";
 import { CompetitionEvent } from "@/pages/competitions/CompetitionEvent";
 import { CompetitionDetails } from "@/pages/competitions/CompetitionDetails";
+import { ManageTopics } from "@/pages/questions/ManageTopics";
 import { QuestionBank } from "@/pages/questions/questions";
 import { CreateQuestionPage, ExistingQuestionPage } from "@/pages/questions/QuestionPage";
 import { ImportQuestionPage } from "@/pages/questions/ImportQuestion/ImportQuestionPage";
@@ -32,6 +33,7 @@ export default function App() {
               {({ id }) => <SchoolDetails key={id} id={id} />}
             </Route>
             <Route path="/questions" component={QuestionBank} />
+            <Route path="/questions/topics" component={ManageTopics} />
             <Route path="/questions/new">
               <CreateQuestionPage />
             </Route>

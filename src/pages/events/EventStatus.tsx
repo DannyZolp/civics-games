@@ -1,11 +1,18 @@
 import { Badge } from "@mantine/core";
 import type { HostMatch } from "@/types/events";
 
-export function EventStatus({ status }: { status: HostMatch["status"] }) {
+export function EventStatus({
+  status,
+  onDark = false,
+}: {
+  status: HostMatch["status"];
+  onDark?: boolean;
+}) {
+  const color = { Live: "teal", Scheduled: "gray", Finished: "blue" }[status];
   return (
     <Badge
-      variant="light"
-      color={{ Live: "teal", Scheduled: "gray", Finished: "blue" }[status]}
+      variant={onDark ? "outline" : "light"}
+      color={onDark ? `${color}.2` : color}
       leftSection={
         status === "Live" && (
           <span

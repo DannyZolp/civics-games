@@ -16,8 +16,9 @@ test("moves a match onto a collapsed round and edits the round labels", async (t
       const [rounds, setRounds] = useState(window.data.rounds);
       const [names, setNames] = useState(window.data.names);
       const [roundPlans, setRoundPlans] = useState({});
+      const [team, setTeam] = useState(null);
       return <CompetitionRounds season="season" event={{slug:"event", hosted:{rounds,event:{roundNames:names,roundPlans}}}}
-        teams={["A","B","C"]} team={null} setTeam={() => {}} selectedRound={1}
+        teams={["A","B","C"]} team={team} setTeam={setTeam} selectedRound={1}
         refresh={async () => { setRounds([...window.data.rounds]); setNames({...window.data.names}); setRoundPlans({...window.data.plans}); }} />;
     }
     createRoot(document.getElementById("app")).render(<MantineProvider><Event /></MantineProvider>);
@@ -59,6 +60,25 @@ test("moves a match onto a collapsed round and edits the round labels", async (t
     }, data);
     await route.fulfill({ status: 204, body: "" });
   });
+  const createdMatches = [];
+  await page.route("**/rpc/create_competition_match", async (route) => {
+    const request = route.request().postDataJSON();
+    createdMatches.push(request);
+    data.rounds[request.target_round - 1].push({
+      id: request.match_id,
+      name: request.label,
+      teams: request.participants,
+      round: request.target_round,
+      status: "Finished",
+    });
+    await page.evaluate((value) => {
+      window.data = value;
+    }, data);
+    return route.fulfill({ status: 204, body: "" });
+  });
+  await page.route("**/rest/v1/teams?**", (route) =>
+    route.fulfill({ json: [{ id: "north", name: "North" }] }),
+  );
   const edits = [];
   await page.route("**/rest/v1/planner_items?**", (route) =>
     route.fulfill({
@@ -154,8 +174,18 @@ test("moves a match onto a collapsed round and edits the round labels", async (t
     "Final questions",
   );
   await modal.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "Create round" }).click();
-  await modal.getByLabel("Round name").fill("Tiebreaker");
+  const createRound = page.getByRole("button", { name: "Create round", exact: true });
+  const roundName = modal.getByRole("textbox", { name: "Round name" });
+  await createRound.click();
+  await roundName.waitFor();
+  await page.keyboard.type("Practice");
+  assert.equal(await roundName.inputValue(), "Practice");
+  await modal.getByRole("button", { name: "Cancel" }).click();
+  await modal.waitFor({ state: "hidden" });
+  await createRound.press("Enter");
+  await roundName.waitFor();
+  await page.keyboard.type("Tiebreaker");
+  assert.equal(await roundName.inputValue(), "Tiebreaker");
   await modal.getByRole("button", { name: "Create round" }).click();
   assert.equal(await roundHeader("Tiebreaker").getAttribute("aria-expanded"), "false");
   const emptyActions = page.getByRole("button", { name: "Actions for Tiebreaker" });
@@ -206,6 +236,76 @@ test("moves a match onto a collapsed round and edits the round labels", async (t
   await changed.waitFor({ state: "detached" });
   assert.equal(edits[1].changes, null);
   assert.equal(edits[1].previous_plan, "script");
+
+  const finalRound = folderList.getByRole("list", { name: "Final matchups" });
+  assert.equal(await finalRound.innerText(), "No matchups in this round. Add matchup?");
+  assert.equal(await finalRound.getByRole("button").count(), 1);
+  const emptyAdd = finalRound.getByRole("button", { name: "Add matchup?", exact: true });
+  async function assertLinkStyle(action) {
+    const style = await action.evaluate((el) => {
+      const { color, textDecorationLine } = getComputedStyle(el);
+      return { rgb: color.match(/\d+/g).map(Number), textDecorationLine };
+    });
+    assert.equal(style.textDecorationLine, "underline");
+    const [red, green, blue] = style.rgb;
+    assert.ok(blue > red && blue > green);
+  }
+  await assertLinkStyle(emptyAdd);
+  await emptyAdd.press("Enter");
+  const addDialog = page.getByRole("dialog", { name: "Add matchup to Final" });
+  await addDialog.getByLabel("Match name").fill("Closing match");
+  await addDialog.getByLabel("First school").click();
+  await addDialog.getByLabel("First school").fill("Nor");
+  await page.getByRole("option", { name: "North", exact: true }).click();
+  await addDialog.getByLabel("Second school").fill("north");
+  assert.ok(await addDialog.getByRole("button", { name: "Add matchup" }).isDisabled());
+  await addDialog.getByLabel("Second school").fill("South");
+  await addDialog.getByRole("button", { name: "Add matchup" }).click();
+  await finalRound
+    .getByRole("link", { name: "Closing match: North vs. South" })
+    .waitFor();
+  assert.equal(createdMatches.length, 1);
+  const [created] = createdMatches;
+  assert.match(created.match_id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(created, {
+    match_id: created.match_id,
+    target: "event",
+    season: "season",
+    target_round: 2,
+    expected_count: 2,
+    label: "Closing match",
+    participants: ["North", "South"],
+  });
+  const populatedAdd = finalRound.getByRole("button", {
+    name: "Add matchup",
+    exact: true,
+  });
+  await assertLinkStyle(populatedAdd);
+  assert.equal(await emptyAdd.count(), 0);
+  const matchLabel = finalRound
+    .getByRole("link", { name: "Closing match: North vs. South" })
+    .locator(":scope > span");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [matchBox, addBox] = await Promise.all([
+      matchLabel.boundingBox(),
+      populatedAdd.boundingBox(),
+    ]);
+    assert.equal(addBox.x, matchBox.x, `Round entries align at ${width}px`);
+  }
+  await populatedAdd.click();
+  await addDialog.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(createdMatches.length, 1);
+
+  await page.getByRole("combobox", { name: "Filter by team" }).fill("C");
+  await page.getByRole("option", { name: "C", exact: true }).click();
+  assert.equal(
+    await finalRound.innerText(),
+    "No matchup for C in this round. Add matchup?",
+  );
+  await emptyAdd.press("Space");
+  assert.equal(await addDialog.getByLabel("First school").inputValue(), "C");
+  await addDialog.getByRole("button", { name: "Cancel" }).click();
 
   const touchPage = await browser.newPage({
     hasTouch: true,

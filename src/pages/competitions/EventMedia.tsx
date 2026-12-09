@@ -10,7 +10,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { IconMovie, IconPlayerPlay, IconRefresh, IconTrash } from "@tabler/icons-react";
+import { IconMovie, IconPlayerPlay, IconTrash } from "@tabler/icons-react";
 import {
   deleteEventMedia,
   listEventMedia,
@@ -53,18 +53,11 @@ function MediaList({ eventId, refreshEvent }: MediaProps) {
   const { clips, unavailable } = query.data;
   return (
     <Stack gap="sm">
-      <Group justify="space-between">
-        <Text size="sm">
-          {clips.length} {clips.length === 1 ? "recording" : "recordings"}
-        </Text>
-        <ActionIcon variant="subtle" aria-label="Refresh media" onClick={query.refresh}>
-          <IconRefresh size={18} />
-        </ActionIcon>
-      </Group>
+      <Text size="sm">
+        {clips.length} {clips.length === 1 ? "recording" : "recordings"}
+      </Text>
       {unavailable > 0 && (
-        <Alert color="yellow">
-          Some recording details could not be loaded. Refresh to try again.
-        </Alert>
+        <Alert color="yellow">Some recording details could not be loaded.</Alert>
       )}
       {!clips.length && !unavailable && (
         <Text c="dimmed">No videos have been uploaded for this event.</Text>

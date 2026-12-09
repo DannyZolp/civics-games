@@ -1,16 +1,6 @@
 import { useState } from "react";
-import {
-  Anchor,
-  Button,
-  Group,
-  NavLink,
-  Paper,
-  Select,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
-import { IconFolder, IconFolderOpen, IconPlus } from "@tabler/icons-react";
+import { Anchor, Button, Group, Paper, Select, Stack, Text, Title } from "@mantine/core";
+import { IconPlus } from "@tabler/icons-react";
 import { Link, useLocation } from "wouter";
 import { setRoundPlan } from "@/api/events/events";
 import { scheduleMatch, startMatchup } from "@/api/events/matchups";
@@ -20,10 +10,17 @@ import { useQuery } from "@/hooks/useQuery";
 import type { HostedEvent, HostMatch, UpdateEvent } from "@/types/events";
 import { RoundActionsMenu } from "../competitions/RoundActionsMenu";
 import { folderPath } from "../planner/folders";
-import { checkedInRoster, matchupQuestions, usesSameResources } from "./eventDetails";
+import {
+  roundRoster,
+  roundTiebreaks,
+  matchupQuestions,
+  usesSameResources,
+} from "./eventDetails";
+import { RoundTiebreaks } from "./RoundTiebreaks";
+import { EventRoundRules } from "./EventRoundRules";
 import { EventStatus } from "./EventStatus";
 import { MatchForm } from "./MatchForm";
-import classes from "./events.module.css";
+import { EventRoundLayout } from "./EventRoundLayout";
 
 type Props = {
   event: HostedEvent;
@@ -48,14 +45,22 @@ export function EventRoundSchedule({
   const roundPlan = event.roundPlans?.[round];
   const plannerItems = plans.data;
   const [editing, setEditing] = useState<string | null>(null);
-  const roundCount = event.roundCount ?? 1;
   const [, navigate] = useLocation();
   const roundPath = (number: number) => `/events/${event.id}/rounds/${number}`;
   const editedMatch = event.matches.find((match) => match.id === editing);
-  const arrivals = checkedInRoster(event);
+  const arrivals = roundRoster(event, round);
+  const feeder = Object.values(event.roundRules ?? {}).some(
+    (rules) => rules.continueTo === round,
+  );
+  const generated = Boolean(event.roundGenerated?.[round]);
 
+  const ties = roundTiebreaks(event, round);
+  const awaitingTiebreaker = ties.some((tie) => tie.destination === round);
   const needs = [
-    arrivals.length < 2 && "check in at least two assigned teams in the Teams tab",
+    arrivals.length < 2 &&
+      (feeder
+        ? "finish the qualifying rounds and check in at least two qualifying teams"
+        : "check in at least two assigned teams in the Teams tab"),
     !event.rooms.length && "add a room in Event setup",
     !roundPlan?.questionIds.length && "choose a round judge script with questions",
   ].filter(Boolean);
@@ -77,32 +82,7 @@ export function EventRoundSchedule({
 
   return (
     <>
-      <div className={classes.roundLayout}>
-        <Paper
-          component="nav"
-          aria-label="Event rounds"
-          withBorder
-          radius="md"
-          p="xs"
-          className={classes.roundFolders}
-        >
-          {Array.from({ length: roundCount }, (_, index) => {
-            const number = index + 1;
-            const active = number === round;
-            const FolderIcon = active ? IconFolderOpen : IconFolder;
-            return (
-              <NavLink
-                key={number}
-                component={Link}
-                href={roundPath(number)}
-                label={`Round ${number}`}
-                leftSection={<FolderIcon size={18} aria-hidden="true" />}
-                active={active}
-                aria-current={active ? "page" : undefined}
-              />
-            );
-          })}
-        </Paper>
+      <EventRoundLayout event={event} round={round}>
         <Stack component="section" aria-labelledby="round-matchups" gap="md">
           <Group justify="space-between">
             <Title id="round-matchups" order={2} size="h3">
@@ -144,6 +124,31 @@ export function EventRoundSchedule({
           ) : (
             <QueryStatus {...plans} />
           )}
+          <RoundTiebreaks
+            key={`ties-${round}`}
+            event={event}
+            ties={ties}
+            update={update}
+          />
+          <EventRoundRules
+            key={round}
+            event={event}
+            round={round}
+            update={update}
+            canGenerate={
+              !awaitingTiebreaker &&
+              !generated &&
+              !roundMatches.length &&
+              (arrivals.length === 1 ||
+                (arrivals.length > 1 &&
+                  event.rooms.length > 0 &&
+                  Boolean(roundPlan?.questionIds.length)))
+            }
+          />
+          {event.roundByes?.[round] &&
+            (!teamFilter || teamFilter === event.roundByes[round]) && (
+              <Text>{event.roundByes[round]} has a bye.</Text>
+            )}
           <Group justify="space-between" align="flex-end">
             <Select
               label="Filter by team"
@@ -161,13 +166,13 @@ export function EventRoundSchedule({
             />
             <Button
               leftSection={<IconPlus size={16} />}
-              disabled={needs.length > 0}
+              disabled={generated || awaitingTiebreaker || needs.length > 0}
               onClick={() => setEditing("new")}
             >
               Schedule matchup
             </Button>
           </Group>
-          {needs.length > 0 && (
+          {!generated && !awaitingTiebreaker && needs.length > 0 && (
             <Text size="sm" c="dimmed">
               To schedule a matchup, {needs.join(", ")}.{" "}
             </Text>
@@ -191,6 +196,7 @@ export function EventRoundSchedule({
                 <Group justify="space-between">
                   <Stack gap={4}>
                     <Text size="sm" c="dimmed">
+                      {event.tiebreakMatchIds?.includes(match.id) && "Tiebreaker · "}
                       {match.start}–{match.end} · {match.room}
                     </Text>
                     <Anchor component={Link} href={url} fw={650}>
@@ -233,12 +239,17 @@ export function EventRoundSchedule({
             );
           })}
         </Stack>
-      </div>
+      </EventRoundLayout>
       {(editing === "new" || editedMatch?.status === "Scheduled") && (
         <MatchForm
           event={event}
           round={round}
           match={editedMatch}
+          tiebreakTeams={
+            editedMatch && event.tiebreakMatchIds?.includes(editedMatch.id)
+              ? editedMatch.teams
+              : undefined
+          }
           onSave={saveMatch}
           onClose={() => setEditing(null)}
         />

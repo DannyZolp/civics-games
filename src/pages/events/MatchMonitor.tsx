@@ -1,7 +1,12 @@
-import { MatchAnalysis } from "@/pages/competitions/MatchAnalysis";
+import {
+  MatchAnalysis,
+  type RenderMatchHistory,
+} from "@/pages/competitions/MatchAnalysis";
+import { supportsMatchRecordings } from "@/api/competitions/media";
 import { judgeQuestion } from "@/api/events/matchups";
 import type { ReactNode } from "react";
 import { Badge, Button, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { useSearchParams } from "wouter";
 import { IconGavel } from "@tabler/icons-react";
 import { AppBreadcrumbs } from "@/components/AppBreadcrumbs";
 import { matchupQuestions } from "./eventDetails";
@@ -14,11 +19,26 @@ type Props = {
   match: HostMatch;
   refresh: () => Promise<void>;
 } & (
-  | { update: UpdateEvent; breadcrumbs?: never }
-  | { update?: never; breadcrumbs: ReactNode }
+  | { update: UpdateEvent; breadcrumbs?: never; media?: never; renderHistory?: never }
+  | {
+      update?: never;
+      breadcrumbs: ReactNode;
+      media: ReactNode;
+      renderHistory: RenderMatchHistory;
+    }
 );
 
-export function MatchMonitor({ event, match, update, breadcrumbs, refresh }: Props) {
+export function MatchMonitor({
+  event,
+  match,
+  update,
+  breadcrumbs,
+  refresh,
+  media,
+  renderHistory,
+}: Props) {
+  const [params] = useSearchParams();
+  const roundTab = params.get("tab") === "matchups" ? "?tab=matchups" : "";
   const ids = matchupQuestions(match);
   const awards = match.awards ?? [];
   const next = awards.length;
@@ -29,10 +49,8 @@ export function MatchMonitor({ event, match, update, breadcrumbs, refresh }: Pro
   );
   const latest = awards.at(-1);
   const missingFinalScore = match.status === "Finished" && !awards.length;
-  // Older snapshot-only matches have display IDs and cannot have linked recording parts.
   const canReview =
-    (!update || match.status === "Finished") &&
-    /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(match.id);
+    (!update || match.status === "Finished") && supportsMatchRecordings(match.id);
   const progress =
     match.status === "Scheduled"
       ? "Awaiting start"
@@ -60,7 +78,7 @@ export function MatchMonitor({ event, match, update, breadcrumbs, refresh }: Pro
             { label: event.name, href: `/events/${event.id}` },
             {
               label: `Round ${match.round ?? 1}`,
-              href: `/events/${event.id}/rounds/${match.round ?? 1}`,
+              href: `/events/${event.id}/rounds/${match.round ?? 1}${roundTab}`,
             },
           ]}
           current="Matchup monitor"
@@ -81,10 +99,15 @@ export function MatchMonitor({ event, match, update, breadcrumbs, refresh }: Pro
             .join(" · ")}
         </Text>
       </header>
-      <section className={classes.scoreboard} aria-label="Matchup scoreboard">
+      {media}
+      <section
+        className={classes.scoreboard}
+        aria-label="Matchup scoreboard"
+        data-history={renderHistory ? true : undefined}
+      >
         <div className={classes.scoreHeader} aria-live="polite">
           <Group justify="space-between">
-            <EventStatus status={match.status} />
+            <EventStatus status={match.status} onDark />
             <Text size="sm" fw={600}>
               {progress}
             </Text>
@@ -101,16 +124,26 @@ export function MatchMonitor({ event, match, update, breadcrumbs, refresh }: Pro
               </div>
             ))}
           </div>
-          <div className={classes.scoreCaption}>
-            {next > 0
-              ? `Latest decision · Q${next} · ${latest ? `Awarded to ${latest}` : "No award"}`
-              : missingFinalScore
-                ? "No official decisions recorded"
-                : "No questions decided yet"}
-          </div>
+          {update && (
+            <div className={classes.scoreCaption}>
+              {next > 0
+                ? `Latest decision · Q${next} · ${latest ? `Awarded to ${latest}` : "No award"}`
+                : missingFinalScore
+                  ? "No official decisions recorded"
+                  : "No questions decided yet"}
+            </div>
+          )}
         </div>
-        {canReview && (
-          <MatchAnalysis key={match.id} matchId={match.id} onConfirmed={refresh} />
+        {canReview ? (
+          <MatchAnalysis
+            key={match.id}
+            matchId={match.id}
+            confirmedAwards={match.awards}
+            onConfirmed={refresh}
+            renderHistory={renderHistory}
+          />
+        ) : (
+          renderHistory?.(undefined, refresh)
         )}
       </section>
       {update && match.status === "Live" && next < ids.length && (

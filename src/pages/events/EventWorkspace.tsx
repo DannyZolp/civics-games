@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { Group, Stack, Tabs, Text, Title } from "@mantine/core";
-import { IconCalendarEvent, IconDoor, IconTrophy, IconUsers } from "@tabler/icons-react";
+import {
+  IconCalendarEvent,
+  IconDoor,
+  IconTournament,
+  IconTrophy,
+  IconUsers,
+} from "@tabler/icons-react";
+import { useSearchParams } from "wouter";
+import { EventMatchups } from "./EventMatchups";
 import { AppBreadcrumbs } from "@/components/AppBreadcrumbs";
 import type { HostedEvent, UpdateEvent } from "@/types/events";
 import { displayDate, eventStatus } from "./eventDetails";
@@ -20,6 +28,20 @@ type Props = {
   busy: boolean;
 };
 export function EventWorkspace({ event, round, update, refresh, busy }: Props) {
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("tab");
+  const tab =
+    requested && ["matchups", "teams", "leaderboard", "setup"].includes(requested)
+      ? requested
+      : "schedule";
+  function changeTab(next: string | null) {
+    if (!next || next === tab) return;
+    setParams((current) => {
+      if (next === "schedule") current.delete("tab");
+      else current.set("tab", next);
+      return current;
+    });
+  }
   const [teamFilter, setTeamFilter] = useState<string | null>(null);
 
   return (
@@ -35,10 +57,13 @@ export function EventWorkspace({ event, round, update, refresh, busy }: Props) {
         </Text>
       </header>
       <SaveCompetitionResult event={event} />
-      <Tabs defaultValue="schedule">
+      <Tabs value={tab} onChange={changeTab}>
         <Tabs.List mb="lg">
           <Tabs.Tab value="schedule" leftSection={<IconCalendarEvent size={16} />}>
-            Rounds ({event.roundCount ?? 1})
+            Round Configuration
+          </Tabs.Tab>
+          <Tabs.Tab value="matchups" leftSection={<IconTournament size={16} />}>
+            Matchups
           </Tabs.Tab>
           <Tabs.Tab value="teams" leftSection={<IconUsers size={16} />}>
             Teams ({event.teams.length})
@@ -50,6 +75,13 @@ export function EventWorkspace({ event, round, update, refresh, busy }: Props) {
             Event setup
           </Tabs.Tab>
         </Tabs.List>
+        <Tabs.Panel
+          value="matchups"
+          className={classes.schedulePanel}
+          keepMounted={false}
+        >
+          <EventMatchups event={event} round={round} />
+        </Tabs.Panel>
         <Tabs.Panel value="leaderboard" keepMounted={false}>
           <EventLeaderboard event={event} />
         </Tabs.Panel>

@@ -1,44 +1,45 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import {
+  ActionIcon,
   Alert,
   Button,
   Checkbox,
   Divider,
   Group,
-  Modal,
+  Menu,
+  SimpleGrid,
   Stack,
   Text,
-  Textarea,
   Title,
-  UnstyledButton,
-  VisuallyHidden,
 } from "@mantine/core";
-import { IconPencil } from "@tabler/icons-react";
-import type { Category, Question } from "@/types/questions";
+import { IconCopy, IconMenu2, IconTrash } from "@tabler/icons-react";
+import type { Category } from "@/types/questions";
 import { evaluateAnswerLogic } from "@/components/AnswerLogicEditor/evaluateAnswerLogic";
-import { AnswerEditor, QuestionMetadata } from "./QuestionFieldEditor";
-import { QuestionAutosave } from "./QuestionAutosave";
+import { QuestionContentEditor, QuestionMetadata } from "./QuestionFieldEditor";
+import { Link } from "wouter";
+import { QuestionNotesEditor } from "@/components/QuestionNotesEditor";
+import { useQuestionHref } from "../useQuestionHref";
+import type { QuestionAutosave } from "./QuestionAutosave";
 import classes from "./ViewQuestion.module.css";
 
 export function ViewQuestion({
-  question: fetched,
+  snapshot,
   categories,
+  editing,
+  edits,
+  onCategoryCreated,
 }: {
-  question: Question;
+  snapshot: ReturnType<QuestionAutosave["read"]>;
   categories: Category[];
+  editing: boolean;
+  edits: QuestionAutosave;
+  onCategoryCreated: () => Promise<void>;
 }) {
-  const [edits] = useState(() => QuestionAutosave.open(fetched));
-  const { question, errors } = useSyncExternalStore(edits.subscribe, edits.read);
-  const [text, setText] = useState<string | null>(null);
+  const questionHref = useQuestionHref();
+  const { question, errors, pending } = snapshot;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [answerSource, setAnswerSource] = useState<Question | null>(null);
-  const priorText = useRef(question.text);
-  const textTrigger = useRef<HTMLButtonElement>(null);
-  const answerTextId = useId();
+  const [editorVersion, setEditorVersion] = useState(0);
 
-  useEffect(() => {
-    edits.receive(fetched);
-  }, [edits, fetched]);
   useEffect(() => () => edits.flush(), [edits]);
 
   const multipart = question.answer_parts.length > 1;
@@ -50,119 +51,141 @@ export function ViewQuestion({
       selectedIds,
     );
 
-  function closeText() {
-    edits.flush("text");
-    setText(null);
-  }
   return (
     <Stack gap="lg">
-      {text === null ? (
-        <Title order={1} size="h3" aria-label={question.text}>
-          <UnstyledButton
-            ref={textTrigger}
-            className={classes.editTrigger}
-            aria-label={`Edit question text: ${question.text}`}
-            onClick={() => {
-              priorText.current = question.text;
-              setText(question.text);
-            }}
-          >
-            {question.text}
-          </UnstyledButton>
-        </Title>
+      {editing ? (
+        <QuestionContentEditor key={editorVersion} question={question} edits={edits} />
       ) : (
         <>
-          <VisuallyHidden component="h1">{question.text}</VisuallyHidden>
-          <Textarea
-            label="Question"
-            autoFocus
-            required
-            autosize
-            minRows={2}
-            value={text}
-            error={!text.trim() ? "Enter a question." : undefined}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setText(value);
-              if (value.trim()) {
-                edits.change("text", { text: value.trim() }, 450, {
-                  text: priorText.current,
-                });
-                priorText.current = value.trim();
-              }
-            }}
-            onBlur={closeText}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                closeText();
-                requestAnimationFrame(() => textTrigger.current?.focus());
-              }
-            }}
-          />
+          <Group align="flex-start" justify="space-between" wrap="nowrap">
+            <Title order={1} size="h3" className={classes.questionText}>
+              {question.text}
+            </Title>
+            <Group gap="xs" wrap="nowrap">
+              <Button component={Link} href={questionHref(question.id, "edit")}>
+                Edit
+              </Button>
+              <Menu position="bottom-end">
+                <Menu.Target>
+                  <ActionIcon
+                    variant="default"
+                    size="input-sm"
+                    aria-label="Question actions"
+                    disabled={pending}
+                  >
+                    <IconMenu2 size={18} aria-hidden="true" />
+                  </ActionIcon>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item
+                    component={Link}
+                    href={questionHref(question.id, "duplicate")}
+                    leftSection={<IconCopy size={16} />}
+                  >
+                    Duplicate
+                  </Menu.Item>
+                  <Menu.Item
+                    component={Link}
+                    href={questionHref(question.id, "delete")}
+                    color="red"
+                    leftSection={<IconTrash size={16} />}
+                  >
+                    Delete
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
+            </Group>
+          </Group>
+          <div>
+            <Text className={classes.answerText}>
+              <Text span fw={600}>
+                Answer:
+              </Text>
+              {!multipart && ` ${question.answer_parts[0]?.text || "No answer"}`}
+            </Text>
+            {multipart && (
+              <Checkbox.Group
+                aria-label="Answer choices"
+                value={selectedIds}
+                onChange={setSelectedIds}
+              >
+                <Stack gap="sm" mt="sm">
+                  {question.answer_parts.map((part) => (
+                    <Checkbox
+                      key={part.id}
+                      value={part.id}
+                      label={part.text}
+                      color={fulfilled ? "green" : undefined}
+                      styles={{
+                        label: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+                      }}
+                    />
+                  ))}
+                </Stack>
+              </Checkbox.Group>
+            )}
+          </div>
         </>
       )}
-      <div>
-        <UnstyledButton
-          className={classes.answerTrigger}
-          aria-label="Edit answer"
-          aria-haspopup="dialog"
-          aria-describedby={multipart ? undefined : answerTextId}
-          onClick={() => setAnswerSource(question)}
-        >
-          <span className={classes.answerText}>
-            <Text span fw={600}>
-              Answer:
-            </Text>
-            {!multipart && (
-              <>
-                {" "}
-                <span id={answerTextId}>
-                  {question.answer_parts[0]?.text || "No answer"}
-                </span>
-              </>
-            )}
-          </span>
-          <IconPencil size={15} aria-hidden="true" className={classes.answerPencil} />
-        </UnstyledButton>
-        {multipart && (
-          <Checkbox.Group
-            aria-label="Answer choices"
-            value={selectedIds}
-            onChange={setSelectedIds}
-          >
-            <Stack gap="sm" mt="sm">
-              {question.answer_parts.map((part) => (
-                <Checkbox
-                  key={part.id}
-                  value={part.id}
-                  label={part.text}
-                  color={fulfilled ? "green" : undefined}
-                  styles={{ label: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }}
-                />
-              ))}
-            </Stack>
-          </Checkbox.Group>
-        )}
-      </div>
-      <Modal
-        opened={answerSource !== null}
-        onClose={() => setAnswerSource(null)}
-        title="Edit answer"
-        size="lg"
-        centered
-        closeButtonProps={{ "aria-label": "Close answer editor" }}
-      >
-        {answerSource && (
-          <AnswerEditor
-            initial={answerSource}
-            edits={edits}
-            onClose={() => setAnswerSource(null)}
-          />
-        )}
-      </Modal>
       <Divider />
-      <QuestionMetadata question={question} categories={categories} edits={edits} />
+      {editing ? (
+        <QuestionMetadata
+          question={question}
+          categories={categories}
+          edits={edits}
+          onCategoryCreated={onCategoryCreated}
+        />
+      ) : (
+        <SimpleGrid component="dl" cols={{ base: 1, xs: 2 }} m={0}>
+          {[
+            [
+              "Category",
+              categories.find((item) => item.id === question.categoryId)?.name ??
+                "Uncategorized",
+            ],
+            ["Visibility", question.public ? "Public" : "Private"],
+            ["Difficulty", question.internalDifficulty],
+            [
+              "Developing story risk",
+              question.internalDevelopingStoryRisk === "hard"
+                ? "high"
+                : question.internalDevelopingStoryRisk,
+            ],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <Text component="dt" size="sm" c="dimmed">
+                {label}
+              </Text>
+              <Text
+                component="dd"
+                m={0}
+                tt={label === "Category" ? undefined : "capitalize"}
+              >
+                {value}
+              </Text>
+            </div>
+          ))}
+        </SimpleGrid>
+      )}
+      <div
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && event.target instanceof HTMLElement)
+            event.target.blur();
+        }}
+      >
+        <QuestionNotesEditor
+          value={question.internalNotes ?? ""}
+          onChange={(markdown, previous) =>
+            edits.change(
+              "internalNotes",
+              { internalNotes: markdown.trim() ? markdown : null },
+              500,
+              { internalNotes: previous || null },
+            )
+          }
+          onBlur={() => edits.flush("internalNotes")}
+        />
+      </div>
       {errors.map(({ field, message, conflict }) => (
         <Alert
           key={field}
@@ -180,8 +203,7 @@ export function ViewQuestion({
               variant="default"
               onClick={() => {
                 edits.discard(field);
-                if (field === "text") setText(null);
-                if (field === "answers") setAnswerSource(null);
+                if (field === "answers") setEditorVersion((version) => version + 1);
               }}
             >
               {conflict ? "Use latest version" : "Discard edit"}

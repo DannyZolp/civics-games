@@ -48,6 +48,7 @@ export class QuestionAutosave {
   private listeners = new Set<() => void>();
   private snapshot: {
     question: Question;
+    pending: boolean;
     errors: { field: EditField; message: string; conflict: boolean }[];
   };
 
@@ -56,7 +57,7 @@ export class QuestionAutosave {
   }
   private constructor(question: Question) {
     this.saved = question;
-    this.snapshot = { question, errors: [] };
+    this.snapshot = { question, pending: false, errors: [] };
   }
   read = () => this.snapshot;
   subscribe = (listener: () => void) => {
@@ -74,7 +75,7 @@ export class QuestionAutosave {
       if (edit.error)
         errors.push({ field, message: edit.error, conflict: Boolean(edit.conflict) });
     }
-    this.snapshot = { question, errors };
+    this.snapshot = { question, pending: this.edits.size > 0, errors };
     if (this.edits.size) active.set(question.id, this);
     else if (active.get(question.id) === this) active.delete(question.id);
     if (!hadPendingChanges && active.size)
@@ -113,6 +114,18 @@ export class QuestionAutosave {
       }
     }
     void this.drain();
+  }
+  async savePending(): Promise<boolean> {
+    this.flush();
+    if (!this.snapshot.pending || this.snapshot.errors.length)
+      return !this.snapshot.pending;
+    return new Promise((resolve) => {
+      const unsubscribe = this.subscribe(() => {
+        if (this.snapshot.pending && !this.snapshot.errors.length) return;
+        unsubscribe();
+        resolve(!this.snapshot.pending);
+      });
+    });
   }
   retry(field: EditField) {
     const edit = this.edits.get(field);
