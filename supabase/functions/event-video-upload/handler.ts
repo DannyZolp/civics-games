@@ -1,3 +1,5 @@
+import { preflightResponse, responseHeaders as headers } from "../_shared/cors.ts";
+
 export const STREAM_MAX_DURATION_SECONDS = 36_000;
 
 export type UploadRequest = Record<string, unknown> & {
@@ -25,12 +27,6 @@ export class UploadError extends Error {
   }
 }
 
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store",
-};
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function uploadDatabaseUrl(connection: string) {
@@ -48,7 +44,7 @@ export async function handleUpload<T extends object>(
   getUpload: (userId: string, input: UploadRequest) => Promise<T>,
   send: typeof fetch = fetch,
 ) {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (request.method === "OPTIONS") return preflightResponse();
   try {
     if (request.method !== "POST")
       throw new UploadError(405, "Use POST to request an upload.");

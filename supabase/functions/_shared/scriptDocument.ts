@@ -1,3 +1,5 @@
+import { preflightResponse, responseHeaders as headers } from "./cors.ts";
+
 export type Settings = {
   supabaseUrl?: string;
   supabaseKey?: string | null;
@@ -5,12 +7,6 @@ export type Settings = {
   model?: string;
 };
 
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store",
-};
 const fail = (status: number, error: string) =>
   Response.json({ error }, { status, headers });
 const openai = "https://api.openai.com/v1";
@@ -42,7 +38,7 @@ export async function analyzeScript(
   send: typeof fetch = fetch,
   parser?: PairParser,
 ) {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (request.method === "OPTIONS") return preflightResponse();
   if (request.method !== "POST") return fail(405, "Use POST to import a document.");
   const token = request.headers.get("Authorization");
   if (!token?.startsWith("Bearer ")) return fail(401, "Sign in to import a script.");

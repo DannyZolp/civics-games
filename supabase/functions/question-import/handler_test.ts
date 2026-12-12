@@ -1,6 +1,38 @@
 // Run with deno test --allow-env --config supabase/functions/question-import/deno.json <this file>.
 import assert from "node:assert/strict";
+import { corsHeaders } from "npm:@supabase/supabase-js@2.120.0/cors";
 import { handleImport } from "./handler.ts";
+
+Deno.test("browser preflight permits Supabase headers before sign-in", async () => {
+  const origin = "https://app.test";
+  const requested = corsHeaders["Access-Control-Allow-Headers"] + ", x-region";
+  const response = await handleImport(
+    new Request("https://edge.test/question-import", {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": requested,
+      },
+    }),
+  );
+  assert.equal(response.status, 204);
+  assert.equal(response.body, null);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(response.headers.get("Access-Control-Allow-Methods"), "POST, OPTIONS");
+  const allowed = response.headers.get("Access-Control-Allow-Headers")?.split(/,\s*/);
+  for (const header of requested.split(/,\s*/))
+    assert.ok(allowed?.includes(header), header);
+
+  const unsigned = await handleImport(
+    new Request("https://edge.test/question-import", {
+      method: "POST",
+      headers: { Origin: origin },
+    }),
+  );
+  assert.equal(unsigned.status, 401);
+  assert.equal(unsigned.headers.get("Access-Control-Allow-Origin"), "*");
+});
 
 const field = <T>(value: T) => ({ value, notes: "" });
 function question(text: string, answer: string) {

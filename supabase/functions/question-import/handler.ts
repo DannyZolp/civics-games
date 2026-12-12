@@ -1,20 +1,15 @@
+import { preflightResponse, responseHeaders as headers } from "../_shared/cors.ts";
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { createClient } from "@supabase/supabase-js";
 import { importedQuestionSchema, importedScriptSchema, reviewDraft } from "./draft.ts";
 import { instructions, scriptInstructions } from "./instructions.ts";
 
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store",
-};
 const reply = (status: number, error: string) =>
   Response.json({ error }, { status, headers });
 
 export async function handleImport(request: Request): Promise<Response> {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (request.method === "OPTIONS") return preflightResponse();
   if (request.method !== "POST") return reply(405, "Use POST to prepare a question.");
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer "))

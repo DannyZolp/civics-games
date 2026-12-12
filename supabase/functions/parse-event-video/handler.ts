@@ -1,3 +1,5 @@
+import { preflightResponse, responseHeaders as headers } from "../_shared/cors.ts";
+
 type Settings = {
   supabaseUrl?: string;
   supabaseKey?: string | null;
@@ -6,12 +8,6 @@ type Settings = {
 };
 type Cue = { cue: number; start_ms: number; end_ms: number; text: string };
 
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store",
-};
 const reply = (status: number, body: unknown) => Response.json(body, { status, headers });
 
 const instructions = `Identify the competition rounds actually played in this Civics Games recording.
@@ -139,7 +135,7 @@ export async function handleParse(
   config: Settings,
   send: typeof fetch = fetch,
 ) {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (request.method === "OPTIONS") return preflightResponse();
   if (request.method !== "POST")
     return reply(405, { error: "Use POST to parse a recording." });
   const authorization = request.headers.get("Authorization");

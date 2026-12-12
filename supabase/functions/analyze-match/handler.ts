@@ -1,3 +1,4 @@
+import { preflightResponse, responseHeaders as headers } from "../_shared/cors.ts";
 import {
   format,
   instructions,
@@ -17,12 +18,6 @@ type Source = {
   sourceHash: string;
   previousRevision: string | null;
 };
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store",
-};
 const reply = (status: number, body: unknown) => Response.json(body, { status, headers });
 
 export async function handleAnalyzeMatch(
@@ -30,7 +25,7 @@ export async function handleAnalyzeMatch(
   config: Settings,
   send: typeof fetch = fetch,
 ) {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (request.method === "OPTIONS") return preflightResponse();
   if (request.method !== "POST")
     return reply(405, { error: "Use POST to analyze a match." });
   const authorization = request.headers.get("Authorization");

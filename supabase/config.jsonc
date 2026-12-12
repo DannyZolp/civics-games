@@ -451,13 +451,18 @@
 
   "functions": {
     // The function verifies the user's bearer token with Supabase Auth.
-    "event-video-upload": { "verify_jwt": false },
-    "event-video-replace": { "verify_jwt": false },
-    "parse-judge-script": { "verify_jwt": false },
+    "event-video-upload": { "verify_jwt": true },
+    "event-video-replace": { "verify_jwt": true },
+    "question-import": {
+      "verify_jwt": true,
+      "import_map": "./functions/question-import/deno.json",
+    },
+    "script-import": { "verify_jwt": true },
+    "parse-judge-script": { "verify_jwt": true },
     // PostgREST verifies the user token and applies the event video read policy.
-    "event-media": { "verify_jwt": false },
-    "parse-event-video": { "verify_jwt": false },
-    "analyze-match": { "verify_jwt": false },
+    "event-media": { "verify_jwt": true },
+    "parse-event-video": { "verify_jwt": true },
+    "analyze-match": { "verify_jwt": true },
   },
 
   "edge_runtime": {

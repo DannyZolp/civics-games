@@ -1,3 +1,5 @@
+import { preflightResponse, responseHeaders as headers } from "../_shared/cors.ts";
+
 type Settings = {
   supabaseUrl?: string;
   supabaseKey?: string | null;
@@ -34,12 +36,6 @@ type DeleteRecording = (
   removeStream: (uid: string) => Promise<void>,
 ) => Promise<void>;
 
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store",
-};
 const reply = (status: number, body: unknown) => Response.json(body, { status, headers });
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -80,7 +76,7 @@ export async function handleEventMedia(
   send: typeof fetch = fetch,
   deleteRecording?: DeleteRecording,
 ) {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (request.method === "OPTIONS") return preflightResponse();
   if (request.method !== "POST")
     return reply(405, { error: "Use POST to view event media." });
   const authorization = request.headers.get("Authorization");
